@@ -7,13 +7,13 @@
 -renamesourcefileattribute SourceFile
 
 # Keep Room database entities and DAO interfaces
--keep class com.example.data.*Entity { *; }
+-keep class com.doctorlestrange.serpentis.data.*Entity { *; }
 -keep class * extends androidx.room.RoomDatabase
 -keep @androidx.room.Entity class *
 -dontwarn androidx.room.paging.**
 
 # Keep game model enums whose constant names are serialized to Room / SharedPreferences via Enum.name / Enum.valueOf
--keepclassmembers enum com.example.model.** {
+-keepclassmembers enum com.doctorlestrange.serpentis.model.** {
     public static **[] values();
     public static ** valueOf(java.lang.String);
 }
