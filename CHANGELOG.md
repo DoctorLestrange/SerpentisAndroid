@@ -4,6 +4,37 @@ All notable changes to **Serpentis** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-27
+
+Major performance, high-refresh-rate rendering, low-latency audio, and UX release.
+
+### Added
+- **Discard & Exit from Pause Menu**: Players can now discard an active run directly from the Pause overlay (with a confirmation dialog) without having to save and return to the Arcade Home screen first.
+- **Uncapped Native-Hz VSYNC Interpolation**: Replaced fixed 60 FPS polling with `withFrameNanos` inside the `Canvas` draw phase so gameplay glides at your display's full native refresh rate (**60/90/120/144/165Hz+**) with zero per-frame Compose recompositions.
+- **High-Refresh Display Mode Selection**: Requests the highest supported refresh rate matching the device's current physical resolution in `MainActivity`.
+- **Paginated Hall of Fame & Mode Best Scores**: Added SQLite `LIMIT` pagination (`50` runs per page with **Load More**), `shown/total` counters, mode best-score summary cards, and mode-specific empty state messages in `RecordsScreen`.
+- **Safety & Clarity UI Polish**:
+  - Pause overlay now shows a compact stats bar (`SCORE`, `LEN`, `COMBO`, `BEST`), renamed restart action (`Restart Run`), and vertical scrolling for short/landscape screens.
+  - Game Over / Summary overlay now shows `MODE • DIFFICULTY`, run `TIME`, and vertical scrolling.
+  - Ready overlay shows active control scheme hint and `☠ POISON ON` badge.
+  - Home screen shows active config summary under `LAUNCH ARENA`, difficulty on the saved-run card, and a discard confirmation dialog.
+  - Settings screen adds a swipe-distance hint, a confirmation dialog before resetting settings, updated native-Hz interpolation copy, and an app version footer.
+  - Workshop screen labels auto-paired skins on minimalist arena themes.
+
+### Changed
+- **Room Database v2 & SQLite Indexing**: Added indexes on `(score, timestamp)`, `(gameMode, score, timestamp)`, and `(timestamp)` with safe `MIGRATION_1_2` preserving all existing records and poison-skull save fields.
+- **SQL Aggregate Career Stats**: Replaced full-table Kotlin stats passes with SQLite aggregate queries (`COUNT`, `MAX`, `SUM`, `GROUP BY gameMode`) executed on `Dispatchers.Default`.
+- **Low-Latency `SoundPool` Audio Engine**: Synthesizes cached `.wav` SFX clips once on `Dispatchers.IO` and mixes via `SoundPool` (`maxStreams = 6`), using pitch-shifting for combo chimes (`1x`–`8x`) and moving haptics off the input/UI thread.
+- **Drift-Compensated Game Loop**: Uses monotonic `System.nanoTime()` deadline tracking for consistent tick pacing.
+
+### Fixed
+- Eliminated root-level Compose tree recomposition (~60×/sec) caused by collecting `subTickFraction` in `SerpentisApp`.
+- Eliminated per-frame `Brush`, `Path`, `PathEffect`, `Stroke`, and `Offset` allocations inside `SnakeBoardCanvas` via `BoardDrawCache` and primitive `FloatArray` coordinate buffers.
+- Eliminated per-turn `AudioTrack` creation/teardown stutter during rapid gameplay.
+- Eliminated per-card `SimpleDateFormat` allocations in `RecordsScreen` and added `LazyColumn` item `contentType` keys for smoother scrolling.
+- Fixed Pause and Summary overlays potentially clipping buttons on short or landscape viewports.
+- Formatted run durations as `1m 24s` instead of raw seconds.
+
 ## [0.1.2] - 2026-12-26
 
 Bugfix, hardening, and production-readiness release.

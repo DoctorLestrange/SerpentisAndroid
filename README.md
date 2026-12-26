@@ -1,14 +1,14 @@
 # Serpentis — Precision Tactical Arcade Snake for Android
 
 ![Author](https://img.shields.io/badge/Author-DoctorLestrange-00E5FF?style=for-the-badge)
-![Release](https://img.shields.io/badge/Release-v0.1.2-00F59B?style=for-the-badge)
+![Release](https://img.shields.io/badge/Release-v0.2.0-00F59B?style=for-the-badge)
 ![Platform](https://img.shields.io/badge/Platform-Android%207.0%2B%20(API%2024%2B)-00C853?style=for-the-badge&logo=android&logoColor=white)
 ![Language](https://img.shields.io/badge/Kotlin-2.0%2B-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)
 ![UI](https://img.shields.io/badge/Jetpack%20Compose-Material%203-00E5FF?style=for-the-badge&logo=jetpackcompose&logoColor=white)
 ![Storage](https://img.shields.io/badge/Persistence-Room%20SQLite-FFB800?style=for-the-badge&logo=sqlite&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-A3E635?style=for-the-badge)
 
-**Serpentis** is a fast, lightweight, customizable, offline-first tactical arcade Snake game built natively for Android with **Kotlin**, **Jetpack Compose (Material 3)**, and **Room SQLite**. Engineered for zero-latency responsiveness, it combines a deterministic tick engine, 60 FPS sub-tick interpolation, a 2-step turn queue with L-swipe cornering protection, procedural 16-bit PCM synthesized sound effects, and adaptive layouts for phones, foldables, tablets, and ChromeOS.
+**Serpentis** is a fast, lightweight, customizable, offline-first tactical arcade Snake game built natively for Android with **Kotlin**, **Jetpack Compose (Material 3)**, and **Room SQLite**. Engineered for zero-latency responsiveness, it combines a drift-compensated tick engine, uncapped native-Hz VSYNC interpolation (60–165Hz+), a 2-step turn queue with L-swipe cornering protection, low-latency `SoundPool` synthesized sound effects, and adaptive layouts for phones, foldables, tablets, and ChromeOS.
 
 ---
 
@@ -101,7 +101,7 @@
 ---
 
 ### 6. Procedural Audio, Haptics & Offline Persistence
-- **Zero-Asset 16-Bit PCM Audio Synthesizer**: Real-time procedural waveform generator (`ArcadeFeedbackManager`) producing crisp retro arcade chimes, combo arpeggios, portal warps, and game-over sweeps via `AudioTrack`.
+- **Zero-Asset 16-Bit PCM Audio Synthesizer (`SoundPool`)**: Synthesizes cached procedural waveform `.wav` clips once on `Dispatchers.IO` (`ArcadeFeedbackManager`) and mixes crisp retro chimes, pitch-shifted combo arpeggios, portal warps, and game-over sweeps with ultra-low latency via `SoundPool`.
 - **Tactile Haptics**: Distinct vibration patterns for directional turns, apple collection, power-ups, and collisions.
 - **Instant Auto-Save & Resume**: Pausing or backgrounding the app automatically serializes the full board state (snake segments, active buffs, portals, obstacles, food, and Poison Skull timers) to Room SQLite so runs can be resumed anytime from the Home screen.
 - **Hall of Fame & 10 Career Achievements**: Persistent leaderboards filterable by arena mode, lifetime telemetry, and unlockable achievement badges.
@@ -124,14 +124,14 @@ Serpentis/
 │   │   │   │   │   ├── GameEntities.kt          # RunRecord, SavedGame & Achievement entities
 │   │   │   │   │   └── GameRepository.kt        # Run history, auto-save & settings persistence
 │   │   │   │   ├── engine/
-│   │   │   │   │   ├── ArcadeFeedbackManager.kt # 16-bit PCM audio synthesizer & haptics
+│   │   │   │   │   ├── ArcadeFeedbackManager.kt # SoundPool cached PCM audio & async haptics
 │   │   │   │   │   └── SnakeGameEngine.kt       # Deterministic tick engine, Magnet & Poison logic
 │   │   │   │   ├── model/
 │   │   │   │   │   └── GameModels.kt            # Immutable models, modes, buffs, skins & catalog
 │   │   │   │   ├── ui/
 │   │   │   │   │   ├── components/
 │   │   │   │   │   │   ├── GameControls.kt      # D-Pad, Dual Split, 2-Btn Turn & swipe controls
-│   │   │   │   │   │   └── SnakeBoardCanvas.kt  # 60 FPS hardware-accelerated Compose Canvas
+│   │   │   │   │   │   └── SnakeBoardCanvas.kt  # Uncapped VSYNC zero-alloc Compose Canvas
 │   │   │   │   │   ├── screens/
 │   │   │   │   │   │   ├── HomeScreen.kt        # Mode/difficulty launcher, Resume & Manual
 │   │   │   │   │   │   ├── ArenaScreen.kt       # Fixed-height HUD, gesture region & overlays
@@ -158,7 +158,7 @@ Serpentis/
 │   └── screenshot_2.png                         # Live Arena Gameplay preview
 ├── .github/workflows/
 │   ├── android-ci.yml                           # GitHub Actions CI & test verification
-│   └── release.yml                              # Automated versioned APK release (e.g. v0.1.2)
+│   └── release.yml                              # Automated versioned APK release (e.g. v0.2.0)
 ├── CHANGELOG.md
 ├── CONTRIBUTING.md
 ├── LICENSE
@@ -175,8 +175,8 @@ Serpentis/
 - **Gradle 9.3.1**
 
 ### Download Pre-Built APK & Automated Releases (GitHub)
-- **GitHub Releases (`v0.1.2`)**: Open the repository **Releases** page and download the signed `serpentis-v0.1.2.apk` (or `serpentis-v0.1.2.aab` for Google Play).
-- **Publishing a Versioned Release**: Configure repository secrets (`KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`), then go to **Actions → Release Serpentis APK → Run workflow** (or push a version tag like `git tag v0.1.2 && git push origin v0.1.2`). The workflow validates secrets, runs all unit tests, Robolectric UI tests, and Android Lint, builds the R8-minified **signed release** APK & AAB, generates SHA-256 checksums, and publishes the release.
+- **GitHub Releases (`v0.2.0`)**: Open the repository **Releases** page and download the signed `serpentis-v0.2.0.apk` (or `serpentis-v0.2.0.aab` for Google Play).
+- **Publishing a Versioned Release**: Configure repository secrets (`KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`), then go to **Actions → Release Serpentis APK → Run workflow** (or push a version tag like `git tag v0.2.0 && git push origin v0.2.0`). The workflow validates secrets, runs all unit tests, Robolectric UI tests, and Android Lint, builds the R8-minified **signed release** APK & AAB, generates SHA-256 checksums, and publishes the release.
 - **CI Build Artifacts**: Every push and pull request runs **Actions → Serpentis Android CI** and uploads the latest debug APK artifact and lint report.
 
 ### 1. Run Unit & Robolectric UI Tests
