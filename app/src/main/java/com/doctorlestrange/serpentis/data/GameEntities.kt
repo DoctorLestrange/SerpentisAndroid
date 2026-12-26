@@ -1,9 +1,17 @@
 package com.doctorlestrange.serpentis.data
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "run_records")
+@Entity(
+    tableName = "run_records",
+    indices = [
+        Index(value = ["score", "timestamp"]),
+        Index(value = ["gameMode", "score", "timestamp"]),
+        Index(value = ["timestamp"])
+    ]
+)
 data class RunRecordEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val score: Int,

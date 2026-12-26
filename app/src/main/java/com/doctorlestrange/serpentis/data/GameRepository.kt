@@ -22,10 +22,13 @@ import com.doctorlestrange.serpentis.model.LabyrinthLayout
 import com.doctorlestrange.serpentis.model.PortalPair
 import com.doctorlestrange.serpentis.model.SnakeSkin
 import com.doctorlestrange.serpentis.model.SpawnedFood
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlin.math.max
 
 data class CareerStats(
@@ -49,10 +52,44 @@ class GameRepository(
     private val _settingsFlow = MutableStateFlow(loadSettingsFromPrefs())
     val settingsFlow: StateFlow<GameSettings> = _settingsFlow.asStateFlow()
 
-    val allRunsByScore: Flow<List<RunRecordEntity>> = gameDao.getAllRunsSortedByScore()
-    val allRunsRecent: Flow<List<RunRecordEntity>> = gameDao.getAllRunsRecent()
+    val careerStatsFlow: Flow<CareerStats> = combine(
+        gameDao.getCareerStatsAggregateFlow(),
+        gameDao.getHighScoresByModeFlow()
+    ) { agg, modeRows ->
+        val byMode = GameMode.entries.associateWith { mode ->
+            modeRows.firstOrNull { it.gameMode == mode.name }?.bestScore ?: 0
+        }
+        CareerStats(
+            totalRuns = agg.totalRuns,
+            bestScoreOverall = agg.bestScoreOverall,
+            totalApplesEaten = agg.totalApplesEaten,
+            totalGoldenEaten = agg.totalGoldenEaten,
+            longestSnakeEver = agg.longestSnakeEver.coerceAtLeast(3),
+            highestComboEver = agg.highestComboEver.coerceAtLeast(1),
+            totalPlayTimeMillis = agg.totalPlayTimeMillis,
+            highScoreByMode = byMode
+        )
+    }.flowOn(Dispatchers.Default)
+
     val savedGameFlow: Flow<SavedGameEntity?> = gameDao.getSavedGameFlow()
     val achievementsFlow: Flow<List<AchievementEntity>> = gameDao.getAllAchievementsFlow()
+
+    fun getTopRuns(mode: GameMode?, limit: Int): Flow<List<RunRecordEntity>> {
+        val safeLimit = limit.coerceIn(1, 5_000)
+        return if (mode == null) {
+            gameDao.getTopRunsFlow(safeLimit)
+        } else {
+            gameDao.getTopRunsByModeFlow(mode.name, safeLimit)
+        }
+    }
+
+    fun getRunCount(mode: GameMode?): Flow<Int> {
+        return if (mode == null) {
+            gameDao.getTotalRunCountFlow()
+        } else {
+            gameDao.getRunCountByModeFlow(mode.name)
+        }
+    }
 
     fun updateSettings(transform: (GameSettings) -> GameSettings): GameSettings {
         val updated = transform(_settingsFlow.value)
