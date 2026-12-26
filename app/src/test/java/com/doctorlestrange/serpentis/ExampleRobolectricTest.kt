@@ -1,11 +1,16 @@
 package com.doctorlestrange.serpentis
 
 import android.content.Context
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -124,5 +129,49 @@ class ExampleRobolectricTest {
             .assertIsDisplayed()
             .performClick()
         composeTestRule.waitForIdle()
+    }
+
+    @Test
+    fun `pause menu discard button discards run after confirmation and returns to home`() {
+        composeTestRule.onNodeWithTag("mode_card_zen")
+            .performScrollTo()
+            .performClick()
+        composeTestRule.onNodeWithTag("nav_tab_arena").performClick()
+        composeTestRule.waitForIdle()
+
+        // Use direct semantics click while starting/pausing to avoid Robolectric real-time loop advancing into a wall
+        composeTestRule.mainClock.autoAdvance = false
+        composeTestRule.onNodeWithTag("arena_ready_start_button")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeTestRule.onNodeWithTag("hud_pause_button")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeTestRule.mainClock.autoAdvance = true
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("pause_discard_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("confirm_discard_run_button")
+            .assertIsDisplayed()
+            .performClick()
+        composeTestRule.waitForIdle()
+
+        // Returned safely to Home screen
+        composeTestRule.onNodeWithTag("launch_arena_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun `records tab renders paginated hall of fame without errors`() {
+        composeTestRule.onNodeWithTag("nav_tab_records").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("HALL OF FAME & TELEMETRY").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("records_lazy_column")
+            .performScrollToNode(hasTestTag("filter_mode_all"))
+        composeTestRule.onNodeWithTag("filter_mode_all").assertIsDisplayed()
     }
 }

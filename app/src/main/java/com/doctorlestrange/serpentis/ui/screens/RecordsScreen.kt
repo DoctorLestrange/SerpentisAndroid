@@ -36,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -67,10 +68,12 @@ import java.util.Locale
 @Composable
 fun RecordsScreen(
     runsByScore: List<RunRecordEntity>,
+    totalFilteredCount: Int,
     careerStats: CareerStats,
     achievements: List<AchievementEntity>,
     selectedModeFilter: GameMode?,
     onSelectModeFilter: (GameMode?) -> Unit,
+    onLoadMore: () -> Unit,
     onClearHistory: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
@@ -79,13 +82,7 @@ fun RecordsScreen(
 
     var showClearDialog by remember { mutableStateOf(false) }
 
-    val filteredRuns = remember(runsByScore, selectedModeFilter) {
-        if (selectedModeFilter == null) {
-            runsByScore
-        } else {
-            runsByScore.filter { it.gameMode == selectedModeFilter.name }
-        }
-    }
+    val dateFormat = remember { SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()) }
 
     val achievementMap = remember(achievements) {
         achievements.associateBy { it.id }
@@ -103,10 +100,11 @@ fun RecordsScreen(
             modifier = Modifier
                 .widthIn(max = 640.dp)
                 .fillMaxSize()
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 16.dp)
+                .testTag("records_lazy_column"),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            item {
+            item(key = "overview_card", contentType = "overview") {
                 Spacer(modifier = Modifier.height(8.dp))
                 // Career Overview Card
                 Card(
@@ -138,7 +136,7 @@ fun RecordsScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                             }
-                            if (runsByScore.isNotEmpty()) {
+                            if (careerStats.totalRuns > 0) {
                                 IconButton(
                                     onClick = { showClearDialog = true },
                                     modifier = Modifier.testTag("clear_history_button")
@@ -161,12 +159,48 @@ fun RecordsScreen(
                             CareerMetricItem("GOLD CORES", "${careerStats.totalGoldenEaten}")
                             CareerMetricItem("BEST COMBO", "${careerStats.highestComboEver}x")
                         }
+
+                        if (careerStats.totalRuns > 0) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                GameMode.entries.forEach { mode ->
+                                    val best = careerStats.highScoreByMode[mode] ?: 0
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surface,
+                                        shape = RoundedCornerShape(10.dp)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally
+                                        ) {
+                                            Text(
+                                                text = mode.title,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1
+                                            )
+                                            Text(
+                                                text = "$best",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = MaterialTheme.colorScheme.tertiary,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
 
             // Achievements Section Header
-            item {
+            item(key = "achievements_header", contentType = "header") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -194,7 +228,11 @@ fun RecordsScreen(
             }
 
             // Achievement Cards (2 per row)
-            items(AchievementCatalog.ALL.chunked(2)) { pair ->
+            items(
+                items = AchievementCatalog.ALL.chunked(2),
+                key = { pair -> pair.first().id },
+                contentType = { "achievement_row" }
+            ) { pair ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -215,22 +253,35 @@ fun RecordsScreen(
             }
 
             // Run History Filter Bar
-            item {
+            item(key = "leaderboard_header", contentType = "header") {
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.History,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.secondary
-                    )
-                    Text(
-                        text = "LEADERBOARD & RUN LOGS",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.History,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary
+                        )
+                        Text(
+                            text = "LEADERBOARD & RUN LOGS",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    if (totalFilteredCount > 0) {
+                        Text(
+                            text = "${runsByScore.size}/$totalFilteredCount",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(
@@ -256,8 +307,13 @@ fun RecordsScreen(
                 }
             }
 
-            if (filteredRuns.isEmpty()) {
-                item {
+            if (runsByScore.isEmpty()) {
+                item(key = "empty_runs", contentType = "empty") {
+                    val emptyMsg = if (selectedModeFilter == null) {
+                        stringResource(R.string.empty_runs_message)
+                    } else {
+                        "No completed runs in ${selectedModeFilter.title} yet."
+                    }
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -277,7 +333,7 @@ fun RecordsScreen(
                                 modifier = Modifier.size(36.dp)
                             )
                             Text(
-                                text = stringResource(R.string.empty_runs_message),
+                                text = emptyMsg,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
@@ -287,14 +343,31 @@ fun RecordsScreen(
                 }
             } else {
                 items(
-                    items = filteredRuns,
-                    key = { it.id }
+                    items = runsByScore,
+                    key = { it.id },
+                    contentType = { "run_record" }
                 ) { run ->
-                    RunRecordItemCard(record = run)
+                    RunRecordItemCard(record = run, dateFormat = dateFormat)
+                }
+
+                if (runsByScore.size < totalFilteredCount) {
+                    item(key = "load_more", contentType = "load_more") {
+                        val remaining = totalFilteredCount - runsByScore.size
+                        OutlinedButton(
+                            onClick = onLoadMore,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("records_load_more_button"),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text("Load More ($remaining remaining)")
+                        }
+                    }
                 }
             }
 
-            item {
+            item(key = "bottom_spacer", contentType = "spacer") {
                 Spacer(modifier = Modifier.height(16.dp))
             }
         }
@@ -428,10 +501,17 @@ private fun AchievementCard(
 }
 
 @Composable
-private fun RunRecordItemCard(record: RunRecordEntity) {
-    val dateFormat = remember { SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()) }
-    val dateText = remember(record.timestamp) { dateFormat.format(Date(record.timestamp)) }
+private fun RunRecordItemCard(
+    record: RunRecordEntity,
+    dateFormat: SimpleDateFormat
+) {
+    val dateText = remember(record.timestamp, dateFormat) { dateFormat.format(Date(record.timestamp)) }
     val seconds = (record.durationMillis / 1000L).coerceAtLeast(1L)
+    val durationText = if (seconds >= 60L) {
+        "${seconds / 60L}m ${seconds % 60L}s"
+    } else {
+        "${seconds}s"
+    }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -486,7 +566,7 @@ private fun RunRecordItemCard(record: RunRecordEntity) {
                     }
                 }
                 Text(
-                    text = "Length ${record.finalLength} • ${record.applesEaten} Apples • ${record.maxCombo}x Combo • ${seconds}s",
+                    text = "Length ${record.finalLength} • ${record.applesEaten} Apples • ${record.maxCombo}x Combo • $durationText",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

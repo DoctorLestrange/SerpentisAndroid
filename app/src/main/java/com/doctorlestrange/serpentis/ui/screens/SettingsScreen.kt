@@ -31,6 +31,9 @@ import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -41,8 +44,13 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +62,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.doctorlestrange.serpentis.BuildConfig
 import com.doctorlestrange.serpentis.R
 import com.doctorlestrange.serpentis.model.AppAccent
 import com.doctorlestrange.serpentis.model.AppThemeMode
@@ -82,6 +91,8 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
+
+    var showResetDialog by remember { mutableStateOf(false) }
 
     val systemDark = isSystemInDarkTheme()
     val effectiveIsDark = when (settings.appThemeMode) {
@@ -345,6 +356,11 @@ fun SettingsScreen(
                             valueRange = 0.5f..1.5f,
                             modifier = Modifier.testTag("swipe_sensitivity_slider")
                         )
+                        Text(
+                            text = "Shorter swipe distance = faster turns",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
 
                     SettingsToggleRow(
@@ -372,8 +388,8 @@ fun SettingsScreen(
                     )
 
                     SettingsToggleRow(
-                        title = "Smooth 60fps Interpolation",
-                        subtitle = "Render continuous sub-tick motion between grid cells",
+                        title = "Smooth Native-Hz Interpolation",
+                        subtitle = "Uncapped VSYNC-locked motion synced to your display's full refresh rate (60–165Hz+)",
                         checked = settings.smoothMovement,
                         testTag = "toggle_smooth_movement",
                         onCheckedChange = onSetSmoothMovement
@@ -446,7 +462,7 @@ fun SettingsScreen(
 
             // 4. Reset Defaults
             OutlinedButton(
-                onClick = onResetDefaults,
+                onClick = { showResetDialog = true },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
@@ -458,8 +474,45 @@ fun SettingsScreen(
                 Text(stringResource(R.string.reset_defaults))
             }
 
+            Text(
+                text = "Serpentis v${BuildConfig.VERSION_NAME} • DoctorLestrange",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            )
+
             Spacer(modifier = Modifier.height(12.dp))
         }
+    }
+
+    if (showResetDialog) {
+        AlertDialog(
+            onDismissRequest = { showResetDialog = false },
+            title = { Text("Reset All Settings?") },
+            text = {
+                Text("Restores themes, controls, audio, haptics, and grid options to defaults. Your Records and Achievements are kept.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showResetDialog = false
+                        onResetDefaults()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
+                    modifier = Modifier.testTag("confirm_reset_settings_button")
+                ) {
+                    Text("Reset")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 

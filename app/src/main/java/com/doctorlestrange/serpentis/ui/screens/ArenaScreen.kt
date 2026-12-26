@@ -23,8 +23,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
@@ -32,6 +34,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -43,9 +46,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,10 +71,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.doctorlestrange.serpentis.R
 import com.doctorlestrange.serpentis.model.ActiveBuff
+import com.doctorlestrange.serpentis.model.ControlScheme
 import com.doctorlestrange.serpentis.model.Direction
 import com.doctorlestrange.serpentis.model.GameSettings
 import com.doctorlestrange.serpentis.model.GameState
 import com.doctorlestrange.serpentis.model.GameStatus
+import com.doctorlestrange.serpentis.ui.TickClock
 import com.doctorlestrange.serpentis.ui.components.GameControlsBar
 import com.doctorlestrange.serpentis.ui.components.SnakeBoardCanvas
 import kotlin.math.abs
@@ -76,7 +85,7 @@ import kotlin.math.abs
 fun ArenaScreen(
     gameState: GameState,
     settings: GameSettings,
-    subTickFraction: Float,
+    tickClock: TickClock,
     onDirectionInput: (Direction) -> Unit,
     onRelativeTurnInput: (Boolean) -> Unit,
     onStartOrResume: () -> Unit,
@@ -84,9 +93,11 @@ fun ArenaScreen(
     onRestartGame: () -> Unit,
     onToggleFullAreaGrid: () -> Unit,
     onPlayAreaSizeChanged: (Int, Int) -> Unit,
+    onDiscardAndExit: () -> Unit,
     onExitToHome: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var showDiscardDialog by remember { mutableStateOf(false) }
     BackHandler {
         if (gameState.status == GameStatus.RUNNING) {
             onTogglePause()
@@ -244,7 +255,7 @@ fun ArenaScreen(
                     showGridLines = settings.showGridLines,
                     smoothMovement = settings.smoothMovement,
                     fullAreaGrid = settings.fullAreaGrid,
-                    subTickFraction = subTickFraction,
+                    tickClock = tickClock,
                     modifier = Modifier.fillMaxSize()
                 )
 
@@ -257,6 +268,8 @@ fun ArenaScreen(
                     ReadyLaunchOverlay(
                         modeTitle = gameState.mode.title,
                         difficultyTitle = gameState.difficulty.title,
+                        controlScheme = settings.controlScheme,
+                        poisonEnabled = settings.poisonEnabled,
                         onLaunch = onStartOrResume
                     )
                 }
@@ -271,7 +284,8 @@ fun ArenaScreen(
                         gameState = gameState,
                         onResume = onStartOrResume,
                         onRestart = onRestartGame,
-                        onExit = onExitToHome
+                        onSaveAndExit = onExitToHome,
+                        onRequestDiscard = { showDiscardDialog = true }
                     )
                 }
 
@@ -310,6 +324,41 @@ fun ArenaScreen(
                 )
             }
         }
+    }
+
+    if (showDiscardDialog) {
+        AlertDialog(
+            onDismissRequest = { showDiscardDialog = false },
+            title = { Text("Discard Current Run?") },
+            text = {
+                Text(
+                    "Your current progress (Score ${gameState.score}, Length ${gameState.snakeLength}) will be permanently discarded and won't be saved to your Records."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDiscardDialog = false
+                        onDiscardAndExit()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
+                    modifier = Modifier.testTag("confirm_discard_run_button")
+                ) {
+                    Text("Discard")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showDiscardDialog = false },
+                    modifier = Modifier.testTag("cancel_discard_run_button")
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 
@@ -652,14 +701,23 @@ private fun CompactBuffChip(
 private fun ReadyLaunchOverlay(
     modeTitle: String,
     difficultyTitle: String,
+    controlScheme: ControlScheme,
+    poisonEnabled: Boolean,
     onLaunch: () -> Unit
 ) {
+    val controlHint = when (controlScheme) {
+        ControlScheme.DPAD -> "Tap, swipe, or use D-Pad to start"
+        ControlScheme.SPLIT_BUTTONS -> "Tap, swipe, or use Dual Split buttons"
+        ControlScheme.RELATIVE_STEER -> "Tap, swipe, or use Turn Left/Right"
+        ControlScheme.SWIPE_ONLY -> "Tap or swipe anywhere to start"
+    }
+
     Card(
         modifier = Modifier
             .padding(24.dp)
             .border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(22.dp)),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
         ),
         shape = RoundedCornerShape(22.dp)
     ) {
@@ -673,8 +731,37 @@ private fun ReadyLaunchOverlay(
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.primary
             )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(
+                        text = difficultyTitle.uppercase(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+                if (poisonEnabled) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = "☠ POISON ON",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
             Text(
-                text = "Speed Tier: $difficultyTitle • Tap or Swipe Anywhere to Begin",
+                text = controlHint,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -700,7 +787,8 @@ private fun PausedOverlayCard(
     gameState: GameState,
     onResume: () -> Unit,
     onRestart: () -> Unit,
-    onExit: () -> Unit
+    onSaveAndExit: () -> Unit,
+    onRequestDiscard: () -> Unit
 ) {
     Card(
         modifier = Modifier
@@ -718,28 +806,48 @@ private fun PausedOverlayCard(
                 }
             },
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
         ),
         shape = RoundedCornerShape(24.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(24.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                text = "SYSTEM PAUSED",
+                text = "PAUSED",
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.secondary
             )
             Text(
-                text = "Score: ${gameState.score} • Length: ${gameState.snakeLength}\nProgress automatically saved",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
+                text = "${gameState.mode.title} • ${gameState.difficulty.title}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 10.dp, horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    SummaryStatColumn("SCORE", "${gameState.score}")
+                    SummaryStatColumn("LEN", "${gameState.snakeLength}")
+                    SummaryStatColumn("COMBO", "${gameState.comboCount}x")
+                    SummaryStatColumn("BEST", "${gameState.highScoreForMode}")
+                }
+            }
+
+            Spacer(modifier = Modifier.height(2.dp))
 
             Button(
                 onClick = onResume,
@@ -762,11 +870,11 @@ private fun PausedOverlayCard(
             ) {
                 Icon(imageVector = Icons.Filled.Refresh, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.restart_game))
+                Text("Restart Run")
             }
 
             OutlinedButton(
-                onClick = onExit,
+                onClick = onSaveAndExit,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
@@ -774,7 +882,26 @@ private fun PausedOverlayCard(
             ) {
                 Icon(imageVector = Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Save & Exit to Arcade")
+                Text("Save & Exit")
+            }
+
+            OutlinedButton(
+                onClick = onRequestDiscard,
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = MaterialTheme.colorScheme.error
+                ),
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp,
+                    MaterialTheme.colorScheme.error.copy(alpha = 0.65f)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("pause_discard_button")
+            ) {
+                Icon(imageVector = Icons.Filled.DeleteOutline, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Discard & Exit")
             }
         }
     }
@@ -822,9 +949,10 @@ private fun RunSummaryOverlayCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(22.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
                 text = headerTitle,
@@ -868,19 +996,33 @@ private fun RunSummaryOverlayCard(
             }
 
             Text(
+                text = "${gameState.mode.title} • ${gameState.difficulty.title}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Text(
                 text = "${gameState.score}",
                 style = MaterialTheme.typography.displayMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.Bold
             )
 
+            val runSeconds = (gameState.elapsedPlayMillis / 1000L).coerceAtLeast(1L)
+            val runTimeText = if (runSeconds >= 60L) {
+                "${runSeconds / 60L}m ${runSeconds % 60L}s"
+            } else {
+                "${runSeconds}s"
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
                 SummaryStatColumn("APPLES", "${gameState.applesEaten}")
-                SummaryStatColumn("MAX COMBO", "${gameState.maxComboReached}x")
-                SummaryStatColumn("LENGTH", "${gameState.snakeLength}")
+                SummaryStatColumn("COMBO", "${gameState.maxComboReached}x")
+                SummaryStatColumn("LEN", "${gameState.snakeLength}")
+                SummaryStatColumn("TIME", runTimeText)
             }
 
             Spacer(modifier = Modifier.height(4.dp))

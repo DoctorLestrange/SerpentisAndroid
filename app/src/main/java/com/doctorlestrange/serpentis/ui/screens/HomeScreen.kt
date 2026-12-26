@@ -86,6 +86,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier
 ) {
     var showManualDialog by remember { mutableStateOf(false) }
+    var showDiscardSavedDialog by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -110,7 +111,7 @@ fun HomeScreen(
                     SavedRunCard(
                         savedGame = savedGame,
                         onResume = onResumeSavedGame,
-                        onDiscard = onDiscardSavedGame
+                        onDiscard = { showDiscardSavedDialog = true }
                     )
                 }
             }
@@ -339,28 +340,41 @@ fun HomeScreen(
                         }
                     }
 
-                    Button(
-                        onClick = onLaunchArena,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp)
-                            .testTag("launch_arena_button"),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        )
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.PlayArrow,
-                            contentDescription = null,
-                            modifier = Modifier.size(26.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = onLaunchArena,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(56.dp)
+                                .testTag("launch_arena_button"),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(26.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.start_new_run),
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        val gridSummary = if (settings.fullAreaGrid) "Full-Area" else "${settings.boardSize.columns}×${settings.boardSize.rows}"
+                        val poisonSummary = if (settings.poisonEnabled) " • ☠ Poison" else ""
                         Text(
-                            text = stringResource(R.string.start_new_run),
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold
+                            text = "${settings.gameMode.title} • ${settings.difficulty.title} • $gridSummary$poisonSummary",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -373,6 +387,38 @@ fun HomeScreen(
 
     if (showManualDialog) {
         TacticalManualDialog(onDismiss = { showManualDialog = false })
+    }
+
+    if (showDiscardSavedDialog && savedGame != null) {
+        AlertDialog(
+            onDismissRequest = { showDiscardSavedDialog = false },
+            title = { Text("Discard Saved Run?") },
+            text = {
+                val modeDisplay = runCatching { GameMode.valueOf(savedGame.modeName).title }
+                    .getOrDefault(savedGame.modeName)
+                Text("Remove your paused $modeDisplay session (Score ${savedGame.score}) permanently?")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDiscardSavedDialog = false
+                        onDiscardSavedGame()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
+                    modifier = Modifier.testTag("confirm_discard_saved_button")
+                ) {
+                    Text("Discard")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscardSavedDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 
@@ -513,8 +559,10 @@ private fun SavedRunCard(
                 Spacer(modifier = Modifier.height(4.dp))
                 val modeDisplay = runCatching { GameMode.valueOf(savedGame.modeName).title }
                     .getOrDefault(savedGame.modeName)
+                val diffDisplay = runCatching { Difficulty.valueOf(savedGame.difficultyName).title }
+                    .getOrDefault(savedGame.difficultyName)
                 Text(
-                    text = "$modeDisplay • Score ${savedGame.score} • ${savedGame.applesEaten} Apples",
+                    text = "$modeDisplay • $diffDisplay • Score ${savedGame.score} • ${savedGame.applesEaten} Apples",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Medium

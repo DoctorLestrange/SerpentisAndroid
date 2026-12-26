@@ -789,6 +789,13 @@ private fun ArenaThemeCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (theme.recommendedSkin != null) {
+                    Text(
+                        text = "Auto-pairs ${theme.recommendedSkin.title}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
             }
         }
     }
