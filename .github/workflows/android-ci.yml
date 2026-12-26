@@ -52,17 +52,25 @@ jobs:
             fi
           fi
 
-      - name: Run Unit & Robolectric Tests
-        run: gradle :app:testDebugUnitTest
+      - name: Run Unit, Robolectric Tests & Lint
+        run: gradle :app:testDebugUnitTest :app:lintDebug
 
       - name: Assemble Debug APK
         run: |
           gradle :app:assembleDebug
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk "dist/serpentis-${{ steps.version.outputs.release_tag }}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/serpentis-${{ steps.version.outputs.release_tag }}-debug.apk"
 
       - name: Upload Serpentis APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: serpentis-${{ steps.version.outputs.release_tag }}-apk
-          path: dist/serpentis-${{ steps.version.outputs.release_tag }}.apk
+          name: serpentis-${{ steps.version.outputs.release_tag }}-debug-apk
+          path: dist/serpentis-${{ steps.version.outputs.release_tag }}-debug.apk
+
+      - name: Upload Lint Report Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: serpentis-lint-report
+          path: app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
