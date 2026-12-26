@@ -24,8 +24,12 @@ local.properties
 /local.properties
 .env
 debug.keystore
+release.keystore
 *.jks
 *.keystore
+*.p12
+*.base64
+signing*.txt
 
 # OS artifacts
 .DS_Store
