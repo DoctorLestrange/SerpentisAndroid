@@ -1,5 +1,6 @@
 # Serpentis — Precision Tactical Arcade Snake for Android
 
+![Author](https://img.shields.io/badge/Author-DoctorLestrange-00E5FF?style=for-the-badge)
 ![Release](https://img.shields.io/badge/Release-v0.1.1-00F59B?style=for-the-badge)
 ![Platform](https://img.shields.io/badge/Platform-Android%207.0%2B%20(API%2024%2B)-00C853?style=for-the-badge&logo=android&logoColor=white)
 ![Language](https://img.shields.io/badge/Kotlin-2.0%2B-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)
@@ -38,20 +39,20 @@
 | Mode | Multiplier | Mechanics |
 | :--- | :---: | :--- |
 | **Classic Arena** | `1.0x` | Electrified containment walls. One perimeter wall impact ends the run. |
-| **Zen Flow** | `0.85x` | Seamless wrap-around perimeter borders for relaxed, endless high-length runs. |
-| **Labyrinth** | `1.35x` | Tactical internal fortifications with 4 selectable sector maps (*Crosshair Pillars*, *Twin Gates*, *Central Vault*, *Corner Bunkers*). |
-| **Portal Flux** | `1.40x` | Linked dimensional warp gates across the board that teleport the serpent and award bonus Flux points. |
-| **Time Blitz (120s)** | `1.50x` | High-tempo 2-minute score attack. Cyber Apples add `+2s`, Golden Cores add `+5s`, and perimeter impacts trim tail segments instead of ending the run. |
+| **Zen Hyperspace** | `0.85x` | Seamless wrap-around perimeter borders for relaxed, endless high-length runs. |
+| **Tactical Labyrinth** | `1.5x` | Tactical internal fortifications with 4 selectable sector maps (*Crosshair Pillars*, *Twin Bastion Gates*, *Split Vault Corridors*, *Quadrant Bunkers*). |
+| **Portal Flux** | `1.3x` | Linked dimensional warp gates across the board that teleport the serpent and award bonus Flux points. |
+| **Time Blitz 120s** | `1.4x` | High-tempo 2-minute score attack with portals. Cyber Apples add `+2s`, Golden Cores add `+5s`, and perimeter impacts trim tail segments instead of ending the run. |
 
 ---
 
 ### 2. Speed Engine Tiers & Dynamic Poison Defaults
 | Tier | Base Tick | Min Tick | Score Multiplier | Default Poison Skulls (`☠`) |
 | :--- | :---: | :---: | :---: | :---: |
-| **Chill** | `175 ms` | `110 ms` | `0.85x` | Off *(togglable)* |
-| **Arcade** | `130 ms` | `72 ms` | `1.00x` | Off *(togglable)* |
-| **Hyper** | `96 ms` | `54 ms` | `1.35x` | **On by default** *(togglable)* |
-| **Overclocked** | `74 ms` | `42 ms` | `1.75x` | **On by default** *(togglable)* |
+| **Chill** | `185 ms` | `115 ms` | `0.8x` | Off *(togglable)* |
+| **Arcade** | `135 ms` | `75 ms` | `1.0x` | Off *(togglable)* |
+| **Hyper** | `96 ms` | `56 ms` | `1.35x` | **On by default** *(togglable)* |
+| **Overclocked** | `70 ms` | `46 ms` | `1.75x` | **On by default** *(togglable)* |
 
 ---
 
@@ -59,10 +60,10 @@
 - **Cyber Apple (`●`)**: Core energy orb (`+10 pts`, `+1 length`, extends combo chain).
 - **Golden Core (`★`)**: High-value bonus orb (`+50 pts`, `+2 length`, `+5s` in Time Blitz) that spawns every 5 Cyber Apples.
 - **Flux Magnet (`🧲`)**: Temporary magnetic field (`55 ticks`) that pulls all non-hazard food and power-up items within a **4-tile Chebyshev radius** one tile closer toward the serpent's head on each tick. **Never attracts Poison Skulls.**
-- **Chrono Shard (`◆`)**: Slows down engine tick speed by `45%` for `45 ticks` for tight tactical maneuvering.
-- **Phase Ghost (`◈`)**: Spectral phasing (`48 ticks`) allowing the serpent to pass safely through its own tail, Labyrinth obstacles, and Poison Skulls.
-- **2x Overdrive (`⚡`)**: Doubles all food and portal score multipliers for `55 ticks`.
-- **Nano Shrink (`✂`)**: Safely trims `3` tail segments (`+35 pts`) when the serpent is 10+ segments long.
+- **Chrono Slow-Mo (`⧗`)**: Slows movement speed by `~31%` (`45%` longer tick interval) for `55 ticks` for tight tactical maneuvering.
+- **Phase Ghost (`◈`)**: Spectral phasing (`50 ticks`) allowing the serpent to pass safely through its own tail, Labyrinth obstacles, and Poison Skulls.
+- **2x Overdrive (`⚡`)**: Doubles all food and portal score multipliers for `65 ticks`.
+- **Tail Trimmer (`✂`)**: Safely trims `3` tail segments (`+35 pts`) when the serpent is 10+ segments long.
 - **Poison Skull (`☠`)**: Togglable lethal hazard (`45 ticks` lifespan):
   - At most **one** Poison Skull appears on the grid at any time.
   - **Head-Safe Spawning**: Never spawns within a 5-tile Manhattan / 4-tile Chebyshev radius of the serpent's head or in the 5 tiles directly ahead of its current heading.
@@ -76,10 +77,11 @@
 - **L-Swipe Protection & Full-Screen Outer-Margin Swipes**:
   - Swipes are accepted anywhere inside **or outside** the play grid (excluding the top HUD header, bottom navigation bar, and control buttons).
   - Continuous multi-directional swipes are capped at **2 perpendicular turns per gesture** with cross-axis drift filtering so an L-swipe never queues an unintended 3rd self-biting turn.
-- **3 Ergonomic On-Screen Control Schemes**:
-  - **Tactical D-Pad**: Classic 4-way directional cross + Full-Screen Swipe.
-  - **Dual Turn Paddles**: Left (`↺ Counter-Clockwise`) and Right (`↻ Clockwise`) relative thumb paddles.
-  - **Pure Swipe Arena**: Maximizes vertical space for the board while accepting gestures across the entire play region.
+- **4 Ergonomic On-Screen Control Schemes**:
+  - **Tactical D-Pad + Swipe**: Classic 4-way directional cross + Full-Screen Swipe.
+  - **Pro Dual-Thumb Split**: Left thumb steers Left/Right, Right thumb steers Up/Down.
+  - **2-Button Relative Turn**: Left (`↺ Counter-Clockwise`) and Right (`↻ Clockwise`) relative thumb paddles.
+  - **Pure Gesture Arena**: Hides bottom controls to maximize play area while accepting gestures across the entire play region.
 - **Hardware Keyboard Support**: Full support for `WASD` / `Arrow Keys` and `Space` / `P` to pause/resume on tablets, ChromeOS, and Android emulators.
 
 ---
@@ -94,7 +96,7 @@
 - **6 Play Arena Themes**: *Graphite Matte* (dark charcoal board auto-paired with a warm off-white snake), *Soft Paper* (warm off-white board auto-paired with a black/slate-gray snake), *Obsidian Grid*, *Retro 1998 LCD (Nokia 3310 pixel matrix)*, *Synthwave Dusk*, and *Carbon Tactical*.
 - **8 Serpent Skins**: *Soft Ivory*, *Charcoal Ink*, *Cyber Emerald*, *Solar Flare*, *Plasma Violet*, *Glacier Frost*, *Matrix 3310*, and *Imperial Gold*.
 - **Full-Area Play Grid Mode**: Dynamically computes rectangular grid dimensions (`cols × rows`) from the measured play area so square cells fill the entire space between the fixed-height HUD header and bottom controls without ever shifting when status buffs appear.
-- **4 Base Grid Densities**: *Compact (15×15)*, *Standard (20×20)*, *Wide (24×24)*, and *Ultra (28×28)*.
+- **3 Base Grid Densities**: *Compact (15×15)*, *Standard (20×20)*, and *Expansive (24×24)*.
 
 ---
 
@@ -115,9 +117,11 @@ Serpentis/
 ├── app/
 │   ├── src/
 │   │   ├── main/
-│   │   │   ├── java/com/example/
+│   │   │   ├── java/com/doctorlestrange/serpentis/
 │   │   │   │   ├── data/
-│   │   │   │   │   ├── AppDatabase.kt           # Room SQLite database & entities
+│   │   │   │   │   ├── AppDatabase.kt           # Room SQLite database
+│   │   │   │   │   ├── GameDao.kt               # Room SQLite DAO queries
+│   │   │   │   │   ├── GameEntities.kt          # RunRecord, SavedGame & Achievement entities
 │   │   │   │   │   └── GameRepository.kt        # Run history, auto-save & settings persistence
 │   │   │   │   ├── engine/
 │   │   │   │   │   ├── ArcadeFeedbackManager.kt # 16-bit PCM audio synthesizer & haptics
@@ -126,7 +130,7 @@ Serpentis/
 │   │   │   │   │   └── GameModels.kt            # Immutable models, modes, buffs, skins & catalog
 │   │   │   │   ├── ui/
 │   │   │   │   │   ├── components/
-│   │   │   │   │   │   ├── GameControls.kt      # D-Pad, Split Turn Paddles & swipe hint bar
+│   │   │   │   │   │   ├── GameControls.kt      # D-Pad, Dual Split, 2-Btn Turn & swipe controls
 │   │   │   │   │   │   └── SnakeBoardCanvas.kt  # 60 FPS hardware-accelerated Compose Canvas
 │   │   │   │   │   ├── screens/
 │   │   │   │   │   │   ├── HomeScreen.kt        # Mode/difficulty launcher, Resume & Manual
@@ -137,12 +141,12 @@ Serpentis/
 │   │   │   │   │   ├── theme/
 │   │   │   │   │   │   ├── Color.kt             # Graphite, Midnight Cyber & Soft Off-White palettes
 │   │   │   │   │   │   ├── Theme.kt             # Dynamic M3 Dark/Light + Material You color schemes
-│   │   │   │   │   │   └── Type.kt              # Orbitron, Space Grotesk & JetBrains Mono fonts
+│   │   │   │   │   │   └── Type.kt              # Chakra Petch, Space Grotesk & JetBrains Mono fonts
 │   │   │   │   │   └── GameViewModel.kt         # Coroutine game loop, state flows & coordination
 │   │   │   │   └── MainActivity.kt              # Edge-to-edge host, keyboard handler & adaptive nav
 │   │   │   ├── res/                             # Adaptive launcher icons, fonts, strings & XML rules
 │   │   │   └── AndroidManifest.xml
-│   │   └── test/java/com/example/
+│   │   └── test/java/com/doctorlestrange/serpentis/
 │   │       ├── ExampleUnitTest.kt               # Engine, Magnet, Poison & Theme unit tests
 │   │       └── ExampleRobolectricTest.kt        # Compose UI navigation, theme & toggle tests
 │   ├── build.gradle.kts
@@ -171,9 +175,9 @@ Serpentis/
 - **Gradle 9.3.1**
 
 ### Download Pre-Built APK & Automated Releases (GitHub)
-- **GitHub Releases (`v0.1.1`)**: Open the repository **Releases** page and download `serpentis-v0.1.1.apk`.
-- **Publishing a Versioned Release**: Go to **Actions → Release Serpentis APK → Run workflow** (or push a version tag like `git tag v0.1.1 && git push origin v0.1.1`). The workflow automatically reads `versionName` from `app/build.gradle.kts`, runs all unit & Robolectric tests, builds `serpentis-v0.1.1.apk`, extracts release notes from `CHANGELOG.md`, and publishes the versioned **`v0.1.1`** release in GitHub Releases.
-- **CI Build Artifacts**: Every push and pull request runs **Actions → Serpentis Android CI** and uploads the latest verified APK artifact.
+- **GitHub Releases (`v0.1.1`)**: Open the repository **Releases** page and download the signed `serpentis-v0.1.1.apk` (or `serpentis-v0.1.1.aab` for Google Play).
+- **Publishing a Versioned Release**: Configure repository secrets (`KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`), then go to **Actions → Release Serpentis APK → Run workflow** (or push a version tag like `git tag v0.1.1 && git push origin v0.1.1`). The workflow validates secrets, runs all unit tests, Robolectric UI tests, and Android Lint, builds the R8-minified **signed release** APK & AAB, generates SHA-256 checksums, and publishes the release.
+- **CI Build Artifacts**: Every push and pull request runs **Actions → Serpentis Android CI** and uploads the latest debug APK artifact and lint report.
 
 ### 1. Run Unit & Robolectric UI Tests
 ```bash
@@ -207,6 +211,8 @@ adb install -r serpentis.apk
 
 ---
 
-## License
+## Author & License
+
+Created by **DoctorLestrange** (`com.doctorlestrange.serpentis`).
 
 Released under the [MIT License](LICENSE).

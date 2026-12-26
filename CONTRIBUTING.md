@@ -18,7 +18,7 @@ Thank you for your interest in contributing to **Serpentis**! This document outl
 ## Architecture & Coding Standards
 
 - **Kotlin & Jetpack Compose First**: All UI is written in declarative Jetpack Compose using Material Design 3 (`SerpentisTheme`). Do not add legacy XML layouts.
-- **Deterministic Game Engine**: Core game rules, collision detection, Flux Magnet attraction, and Poison Skull spawning live in `com.example.engine.SnakeGameEngine`. Keep engine logic pure and deterministic so it can be unit-tested with a seeded `Random`.
+- **Deterministic Game Engine**: Core game rules, collision detection, Flux Magnet attraction, and Poison Skull spawning live in `com.doctorlestrange.serpentis.engine.SnakeGameEngine`. Keep engine logic pure and deterministic so it can be unit-tested with a seeded `Random`.
 - **Fixed-Height HUD Invariant**: Never add dynamic-height elements outside `ArenaHudHeader` in `ArenaScreen.kt` that could shift or resize the play grid when buffs or timers activate.
 - **Test Tags & Accessibility**: Every interactive control should include a descriptive `Modifier.testTag("snake_case_tag")`, a minimum touch target of `48.dp`, and meaningful content descriptions.
 
