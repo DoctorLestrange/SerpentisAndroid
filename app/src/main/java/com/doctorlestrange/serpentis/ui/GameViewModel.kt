@@ -25,6 +25,7 @@ import com.doctorlestrange.serpentis.model.GameState
 import com.doctorlestrange.serpentis.model.GameStatus
 import com.doctorlestrange.serpentis.model.LabyrinthLayout
 import com.doctorlestrange.serpentis.model.SnakeSkin
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,10 +33,17 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+
+data class TickClock(
+    val tickId: Long = 0L,
+    val tickStartNanos: Long = 0L,
+    val tickIntervalNanos: Long = 135_000_000L
+)
 
 enum class AppDestination(val route: String) {
     HOME("home"),
@@ -45,6 +53,7 @@ enum class AppDestination(val route: String) {
     SETTINGS("settings")
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class GameViewModel(
     private val repository: GameRepository,
     private val feedbackManager: ArcadeFeedbackManager,
@@ -53,14 +62,23 @@ class GameViewModel(
 
     val settings: StateFlow<GameSettings> = repository.settingsFlow
 
-    val runsByScore: StateFlow<List<RunRecordEntity>> = repository.allRunsByScore
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val _selectedRecordsModeFilter = MutableStateFlow<GameMode?>(null)
+    val selectedRecordsModeFilter: StateFlow<GameMode?> = _selectedRecordsModeFilter.asStateFlow()
 
-    val recentRuns: StateFlow<List<RunRecordEntity>> = repository.allRunsRecent
+    private val _recordsLimit = MutableStateFlow(RECORDS_PAGE_SIZE)
+
+    val runsByScore: StateFlow<List<RunRecordEntity>> = combine(
+        _selectedRecordsModeFilter,
+        _recordsLimit
+    ) { mode, limit -> mode to limit }
+        .flatMapLatest { (mode, limit) -> repository.getTopRuns(mode, limit) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val careerStats: StateFlow<CareerStats> = runsByScore
-        .map { GameRepository.computeCareerStats(it) }
+    val filteredRunCount: StateFlow<Int> = _selectedRecordsModeFilter
+        .flatMapLatest { mode -> repository.getRunCount(mode) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    val careerStats: StateFlow<CareerStats> = repository.careerStatsFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, CareerStats())
 
     val savedGame: StateFlow<SavedGameEntity?> = repository.savedGameFlow
@@ -72,9 +90,6 @@ class GameViewModel(
     private val _currentDestination = MutableStateFlow(AppDestination.HOME)
     val currentDestination: StateFlow<AppDestination> = _currentDestination.asStateFlow()
 
-    private val _selectedRecordsModeFilter = MutableStateFlow<GameMode?>(null)
-    val selectedRecordsModeFilter: StateFlow<GameMode?> = _selectedRecordsModeFilter.asStateFlow()
-
     private var lastMeasuredAreaWidthPx: Int = 0
     private var lastMeasuredAreaHeightPx: Int = 0
 
@@ -83,9 +98,10 @@ class GameViewModel(
     )
     val gameState: StateFlow<GameState> = _gameState.asStateFlow()
 
-    private val _subTickFraction = MutableStateFlow(1f)
-    val subTickFraction: StateFlow<Float> = _subTickFraction.asStateFlow()
+    private val _tickClock = MutableStateFlow(TickClock())
+    val tickClock: StateFlow<TickClock> = _tickClock.asStateFlow()
 
+    private var tickSequence: Long = 0L
     private var gameLoopJob: Job? = null
 
     init {
@@ -196,7 +212,16 @@ class GameViewModel(
         }
         val modeHighScore = careerStats.value.highScoreByMode[updatedSettings.gameMode] ?: 0
         _gameState.value = createInitialGameForCurrentSettings(updatedSettings, modeHighScore)
-        _subTickFraction.value = 1f
+        resetTickClock(updatedSettings.difficulty.baseTickMs)
+    }
+
+    private fun resetTickClock(intervalMs: Long) {
+        tickSequence++
+        _tickClock.value = TickClock(
+            tickId = tickSequence,
+            tickStartNanos = System.nanoTime(),
+            tickIntervalNanos = intervalMs.coerceAtLeast(40L) * 1_000_000L
+        )
     }
 
     fun launchNewRun(
@@ -237,11 +262,23 @@ class GameViewModel(
         if (current.status == GameStatus.RUNNING) {
             val paused = current.copy(status = GameStatus.PAUSED)
             _gameState.value = paused
-            _subTickFraction.value = 1f
+            resetTickClock(paused.currentTickIntervalMs)
             viewModelScope.launch {
                 repository.saveActiveGame(paused)
             }
         }
+    }
+
+    fun discardCurrentAndExitToHome() {
+        gameLoopJob?.cancel()
+        viewModelScope.launch {
+            repository.clearSavedGame()
+        }
+        val currentSettings = settings.value
+        val modeHighScore = careerStats.value.highScoreByMode[currentSettings.gameMode] ?: 0
+        _gameState.value = createInitialGameForCurrentSettings(currentSettings, modeHighScore)
+        resetTickClock(currentSettings.difficulty.baseTickMs)
+        _currentDestination.value = AppDestination.HOME
     }
 
     fun togglePauseResume() {
@@ -273,7 +310,7 @@ class GameViewModel(
         }
 
         _gameState.value = restored
-        _subTickFraction.value = 1f
+        resetTickClock(restored.currentTickIntervalMs)
         _currentDestination.value = AppDestination.ARENA
     }
 
@@ -332,6 +369,7 @@ class GameViewModel(
         val currentSettings = settings.value
         val result = engine.stepTick(current, currentSettings)
         _gameState.value = result.state
+        resetTickClock(result.state.currentTickIntervalMs)
 
         val sfx = currentSettings.soundEnabled
         val haptics = currentSettings.hapticsEnabled
@@ -351,7 +389,7 @@ class GameViewModel(
                 GameEvent.BlitzWallPenalty -> feedbackManager.onPortalWarp(sfx, haptics)
                 is GameEvent.GameEnded -> {
                     gameLoopJob?.cancel()
-                    _subTickFraction.value = 1f
+                    resetTickClock(result.state.currentTickIntervalMs)
                     if (event.status == GameStatus.VICTORY) {
                         feedbackManager.onVictory(sfx, haptics)
                     } else {
@@ -367,32 +405,32 @@ class GameViewModel(
 
     private fun startGameLoop() {
         gameLoopJob?.cancel()
-        gameLoopJob = viewModelScope.launch {
-            while (isActive && _gameState.value.status == GameStatus.RUNNING) {
-                val intervalMs = _gameState.value.currentTickIntervalMs.coerceAtLeast(40L)
-                if (settings.value.smoothMovement) {
-                    val frameStepMs = 16L
-                    val tickStartNs = System.nanoTime()
-                    var virtualElapsedMs = 0L
-                    while (isActive && _gameState.value.status == GameStatus.RUNNING) {
-                        val wallElapsedMs = ((System.nanoTime() - tickStartNs) / 1_000_000L).coerceAtLeast(0L)
-                        val effectiveElapsedMs = maxOf(virtualElapsedMs, wallElapsedMs)
-                        if (effectiveElapsedMs >= intervalMs) break
+        val initialIntervalMs = _gameState.value.currentTickIntervalMs.coerceAtLeast(40L)
+        resetTickClock(initialIntervalMs)
 
-                        _subTickFraction.value = (effectiveElapsedMs.toFloat() / intervalMs.toFloat()).coerceIn(0f, 1f)
-                        val remainingMs = (intervalMs - effectiveElapsedMs).coerceAtLeast(1L)
-                        val sleepTime = minOf(frameStepMs, remainingMs)
-                        delay(sleepTime)
-                        virtualElapsedMs += sleepTime
+        gameLoopJob = viewModelScope.launch {
+            var nextDeadlineNanos = System.nanoTime() + (initialIntervalMs * 1_000_000L)
+            while (isActive && _gameState.value.status == GameStatus.RUNNING) {
+                val nowNanos = System.nanoTime()
+                val waitNanos = nextDeadlineNanos - nowNanos
+                if (waitNanos > 0L) {
+                    val waitMs = (waitNanos + 500_000L) / 1_000_000L
+                    if (waitMs > 0L) {
+                        delay(waitMs)
                     }
-                } else {
-                    _subTickFraction.value = 1f
-                    delay(intervalMs)
                 }
 
-                if (isActive && _gameState.value.status == GameStatus.RUNNING) {
-                    _subTickFraction.value = 0f
-                    stepOneTick()
+                if (!isActive || _gameState.value.status != GameStatus.RUNNING) break
+
+                stepOneTick()
+
+                val updatedIntervalNanos = _gameState.value.currentTickIntervalMs.coerceAtLeast(40L) * 1_000_000L
+                val afterTickNanos = System.nanoTime()
+                // Drift-compensated deadline; reset if significantly behind (e.g. paused/backgrounded)
+                nextDeadlineNanos = if (afterTickNanos - nextDeadlineNanos > updatedIntervalNanos) {
+                    afterTickNanos + updatedIntervalNanos
+                } else {
+                    nextDeadlineNanos + updatedIntervalNanos
                 }
             }
         }
@@ -400,6 +438,11 @@ class GameViewModel(
 
     fun setRecordsModeFilter(mode: GameMode?) {
         _selectedRecordsModeFilter.value = mode
+        _recordsLimit.value = RECORDS_PAGE_SIZE
+    }
+
+    fun loadMoreRecords() {
+        _recordsLimit.value = (_recordsLimit.value + RECORDS_PAGE_SIZE).coerceAtMost(5_000)
     }
 
     fun setGameMode(mode: GameMode) {
@@ -548,9 +591,6 @@ class GameViewModel(
 
     fun setSmoothMovement(enabled: Boolean) {
         repository.updateSettings { it.copy(smoothMovement = enabled) }
-        if (!enabled) {
-            _subTickFraction.value = 1f
-        }
     }
 
     fun setSwipeSensitivity(value: Float) {
@@ -598,5 +638,9 @@ class GameViewModel(
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             return GameViewModel(repository, feedbackManager) as T
         }
+    }
+
+    companion object {
+        const val RECORDS_PAGE_SIZE = 50
     }
 }

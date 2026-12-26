@@ -7,7 +7,10 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -29,9 +32,117 @@ import com.doctorlestrange.serpentis.model.FoodType
 import com.doctorlestrange.serpentis.model.GameState
 import com.doctorlestrange.serpentis.model.GameStatus
 import com.doctorlestrange.serpentis.model.SnakeSkin
+import com.doctorlestrange.serpentis.ui.TickClock
+import kotlinx.coroutines.isActive
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+
+private val TOOTH_OFFSETS = floatArrayOf(-0.06f, 0f, 0.06f)
+private val RETRO_LCD_INK = Color(0xFF0F380F)
+private val RETRO_LCD_SKULL_GLOW = Color(0xFF306230)
+private val LIGHT_BOARD_SKULL = Color(0xFF23262B)
+private val DARK_BOARD_SKULL = Color(0xFFD9F99D)
+private val LIGHT_BOARD_HAZARD = Color(0xFFD90429)
+private val DARK_BOARD_HAZARD = Color(0xFFFF1744)
+private val LIGHT_BOARD_SOCKET = Color(0xFFF2EFE9)
+private val DARK_BOARD_SOCKET = Color(0xFF1F0910)
+private val GOLD_INNER_LIGHT = Color(0xFFFFF8E1)
+private val LIGHT_EXPIRY_RING = Color(0xFF1F2329)
+private val LIGHT_MAGNET = Color(0xFF0284C7)
+private val DARK_MAGNET = Color(0xFF38BDF8)
+private val LIGHT_MAGNET_ARCH = Color(0xFF0369A1)
+private val LIGHT_MAGNET_POLE = Color(0xFFD91E48)
+private val DARK_MAGNET_POLE = Color(0xFFFF2A6D)
+private val LIGHT_MAGNET_TIP = Color(0xFF334155)
+
+/**
+ * Reusable per-Canvas draw cache so high-refresh-rate frames (90/120/144/165Hz+)
+ * perform zero Brush, Path, PathEffect, Stroke, or coordinate-array allocations.
+ */
+private class BoardDrawCache {
+    var cachedW = -1f
+    var cachedH = -1f
+    var cachedTheme: ArenaTheme? = null
+    var bgBrush: Brush? = null
+
+    var cachedCellMin = -1f
+    var portalDashEffect: PathEffect? = null
+    var magnetDashEffect: PathEffect? = null
+    var wrapBorderEffect: PathEffect? = null
+
+    var obstacleStroke: Stroke? = null
+    var burstStroke: Stroke? = null
+    var portalStroke: Stroke? = null
+    var expiryStroke: Stroke? = null
+    var magnetFieldStroke: Stroke? = null
+    var magnetRingStroke: Stroke? = null
+    var borderStrokeSolid: Stroke? = null
+    var borderStrokeWrap: Stroke? = null
+    var goldInnerStroke: Stroke? = null
+    var boneStroke: Stroke? = null
+    var toothStroke: Stroke? = null
+    var magnetArcStroke: Stroke? = null
+    var magnetTipStroke: Stroke? = null
+
+    val diamondPath = Path()
+    var drawXs = FloatArray(32)
+    var drawYs = FloatArray(32)
+
+    fun ensureBackground(width: Float, height: Float, theme: ArenaTheme): Brush {
+        val current = bgBrush
+        if (current != null && cachedW == width && cachedH == height && cachedTheme == theme) {
+            return current
+        }
+        val brush = Brush.verticalGradient(
+            colors = listOf(theme.boardBgStart, theme.boardBgEnd),
+            startY = 0f,
+            endY = height
+        )
+        cachedW = width
+        cachedH = height
+        cachedTheme = theme
+        bgBrush = brush
+        return brush
+    }
+
+    fun ensureCellMetrics(cellMin: Float) {
+        if (cachedCellMin == cellMin) return
+        cachedCellMin = cellMin
+
+        val portalDash = PathEffect.dashPathEffect(floatArrayOf(cellMin * 0.3f, cellMin * 0.3f))
+        val magnetDash = PathEffect.dashPathEffect(floatArrayOf(cellMin * 0.35f, cellMin * 0.25f))
+        val wrapDash = PathEffect.dashPathEffect(floatArrayOf(cellMin * 0.45f, cellMin * 0.28f), 0f)
+        val borderWidth = (cellMin * 0.11f).coerceAtLeast(3f)
+        val magnetStrokeW = (cellMin * 0.11f).coerceAtLeast(2f)
+
+        portalDashEffect = portalDash
+        magnetDashEffect = magnetDash
+        wrapBorderEffect = wrapDash
+
+        obstacleStroke = Stroke(width = cellMin * 0.06f)
+        burstStroke = Stroke(width = cellMin * 0.08f)
+        portalStroke = Stroke(width = cellMin * 0.09f)
+        expiryStroke = Stroke(width = cellMin * 0.07f, cap = StrokeCap.Round)
+        magnetFieldStroke = Stroke(width = (cellMin * 0.06f).coerceAtLeast(1.5f), pathEffect = magnetDash)
+        magnetRingStroke = Stroke(width = (cellMin * 0.07f).coerceAtLeast(1.5f))
+        borderStrokeSolid = Stroke(width = borderWidth)
+        borderStrokeWrap = Stroke(width = borderWidth, pathEffect = wrapDash)
+        goldInnerStroke = Stroke(width = cellMin * 0.06f)
+        boneStroke = Stroke(width = (cellMin * 0.08f).coerceAtLeast(1.5f), cap = StrokeCap.Round)
+        toothStroke = Stroke(width = (cellMin * 0.035f).coerceAtLeast(1f))
+        magnetArcStroke = Stroke(width = magnetStrokeW, cap = StrokeCap.Butt)
+        magnetTipStroke = Stroke(width = magnetStrokeW, cap = StrokeCap.Square)
+    }
+
+    fun ensureCoordCapacity(size: Int) {
+        if (drawXs.size < size) {
+            val newCap = max(size, drawXs.size * 2)
+            drawXs = FloatArray(newCap)
+            drawYs = FloatArray(newCap)
+        }
+    }
+}
 
 @Composable
 fun SnakeBoardCanvas(
@@ -41,11 +152,28 @@ fun SnakeBoardCanvas(
     fullAreaGrid: Boolean,
     showGridLines: Boolean,
     smoothMovement: Boolean,
-    subTickFraction: Float,
+    tickClock: TickClock,
     modifier: Modifier = Modifier
 ) {
     val aspectRatio = remember(gameState.boardWidth, gameState.boardHeight) {
         gameState.boardWidth.toFloat() / gameState.boardHeight.toFloat().coerceAtLeast(1f)
+    }
+    val drawCache = remember { BoardDrawCache() }
+    val frameTimeNanos = remember { mutableLongStateOf(tickClock.tickStartNanos + tickClock.tickIntervalNanos) }
+    val isRunning = gameState.status == GameStatus.RUNNING
+
+    // Uncapped VSYNC-locked animation driver: runs at the display's native refresh rate (60/90/120/144/165Hz+).
+    // Read ONLY inside Canvas's draw lambda so zero Compose recompositions occur per frame.
+    LaunchedEffect(isRunning, smoothMovement) {
+        if (isRunning && smoothMovement) {
+            while (isActive) {
+                withFrameNanos { nowNanos ->
+                    frameTimeNanos.longValue = nowNanos
+                }
+            }
+        } else {
+            frameTimeNanos.longValue = tickClock.tickStartNanos + tickClock.tickIntervalNanos
+        }
     }
 
     Box(
@@ -82,33 +210,38 @@ fun SnakeBoardCanvas(
                 val cellMin = min(cellW, cellH)
                 if (cellMin <= 0f) return@Canvas
 
-                // 1. Draw Arena Background
+                drawCache.ensureCellMetrics(cellMin)
+                val cornerBoard = CornerRadius(cellMin * 0.45f, cellMin * 0.45f)
+
+                // 1. Draw Arena Background (cached Brush)
                 drawRoundRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(arenaTheme.boardBgStart, arenaTheme.boardBgEnd)
-                    ),
-                    cornerRadius = CornerRadius(cellMin * 0.45f, cellMin * 0.45f),
+                    brush = drawCache.ensureBackground(size.width, size.height, arenaTheme),
+                    cornerRadius = cornerBoard,
                     size = size
                 )
 
                 // 2. Draw Grid Lines or LCD Matrix Cells
                 if (showGridLines) {
                     if (arenaTheme.isRetroLcd) {
+                        val lcdCellColor = arenaTheme.gridLineColor.copy(alpha = 0.28f)
+                        val lcdCellSize = Size(cellW * 0.84f, cellH * 0.84f)
                         for (x in 0 until cols) {
+                            val left = x * cellW + cellW * 0.08f
                             for (y in 0 until rows) {
                                 drawRect(
-                                    color = arenaTheme.gridLineColor.copy(alpha = 0.28f),
-                                    topLeft = Offset(x * cellW + cellW * 0.08f, y * cellH + cellH * 0.08f),
-                                    size = Size(cellW * 0.84f, cellH * 0.84f)
+                                    color = lcdCellColor,
+                                    topLeft = Offset(left, y * cellH + cellH * 0.08f),
+                                    size = lcdCellSize
                                 )
                             }
                         }
                     } else {
+                        val gridColor = arenaTheme.gridLineColor.copy(alpha = 0.55f)
                         val strokeW = (cellMin * 0.04f).coerceAtLeast(1f)
                         for (x in 1 until cols) {
                             val px = x * cellW
                             drawLine(
-                                color = arenaTheme.gridLineColor.copy(alpha = 0.55f),
+                                color = gridColor,
                                 start = Offset(px, 0f),
                                 end = Offset(px, size.height),
                                 strokeWidth = strokeW
@@ -117,7 +250,7 @@ fun SnakeBoardCanvas(
                         for (y in 1 until rows) {
                             val py = y * cellH
                             drawLine(
-                                color = arenaTheme.gridLineColor.copy(alpha = 0.55f),
+                                color = gridColor,
                                 start = Offset(0f, py),
                                 end = Offset(size.width, py),
                                 strokeWidth = strokeW
@@ -127,6 +260,8 @@ fun SnakeBoardCanvas(
                 }
 
                 // 3. Draw Portals & Tether Lines
+                val portalStroke = drawCache.portalStroke!!
+                val portalDash = drawCache.portalDashEffect
                 for (portal in gameState.portals) {
                     val pColor = Color(portal.colorHex)
                     val centerA = Offset((portal.entryA.x + 0.5f) * cellW, (portal.entryA.y + 0.5f) * cellH)
@@ -137,38 +272,53 @@ fun SnakeBoardCanvas(
                         start = centerA,
                         end = centerB,
                         strokeWidth = cellMin * 0.08f,
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(cellMin * 0.3f, cellMin * 0.3f))
+                        pathEffect = portalDash
                     )
-                    drawPortalNode(centerA, cellMin, pColor)
-                    drawPortalNode(centerB, cellMin, pColor)
+                    drawPortalNode(centerA, cellMin, pColor, portalStroke)
+                    drawPortalNode(centerB, cellMin, pColor, portalStroke)
                 }
 
                 // 4. Draw Obstacles
                 val phaseGhost = gameState.isPhaseGhostActive
                 val obstacleAlpha = if (phaseGhost) 0.42f else 1.0f
+                val obsFillColor = arenaTheme.obstacleColor.copy(alpha = obstacleAlpha)
+                val obsBorderColor = arenaTheme.wallColor.copy(alpha = 0.45f * obstacleAlpha)
+                val obsBlockSize = Size(cellW * 0.88f, cellH * 0.88f)
+                val obsCorner = CornerRadius(cellMin * 0.2f, cellMin * 0.2f)
+                val obsStroke = drawCache.obstacleStroke!!
                 for (obs in gameState.obstacles) {
                     val topLeft = Offset(obs.x * cellW + cellW * 0.06f, obs.y * cellH + cellH * 0.06f)
-                    val blockSize = Size(cellW * 0.88f, cellH * 0.88f)
                     drawRoundRect(
-                        color = arenaTheme.obstacleColor.copy(alpha = obstacleAlpha),
+                        color = obsFillColor,
                         topLeft = topLeft,
-                        size = blockSize,
-                        cornerRadius = CornerRadius(cellMin * 0.2f, cellMin * 0.2f)
+                        size = obsBlockSize,
+                        cornerRadius = obsCorner
                     )
                     drawRoundRect(
-                        color = arenaTheme.wallColor.copy(alpha = 0.45f * obstacleAlpha),
+                        color = obsBorderColor,
                         topLeft = topLeft,
-                        size = blockSize,
-                        cornerRadius = CornerRadius(cellMin * 0.2f, cellMin * 0.2f),
-                        style = Stroke(width = cellMin * 0.06f)
+                        size = obsBlockSize,
+                        cornerRadius = obsCorner,
+                        style = obsStroke
                     )
                 }
 
                 // 5. Draw Food, Magnet Power-Up & Poison Skull Hazard
+                val expiryStroke = drawCache.expiryStroke!!
+                val goldInnerStroke = drawCache.goldInnerStroke!!
+                val boneStroke = drawCache.boneStroke!!
+                val toothStroke = drawCache.toothStroke!!
+                val magnetArcStroke = drawCache.magnetArcStroke!!
+                val magnetTipStroke = drawCache.magnetTipStroke!!
+                val expirySize = Size(cellMin * 0.90f, cellMin * 0.90f)
+                val diamondPath = drawCache.diamondPath
+
                 for (food in gameState.foods) {
-                    val center = Offset((food.position.x + 0.5f) * cellW, (food.position.y + 0.5f) * cellH)
+                    val cx = (food.position.x + 0.5f) * cellW
+                    val cy = (food.position.y + 0.5f) * cellH
+                    val center = Offset(cx, cy)
                     val fColor = when {
-                        arenaTheme.isRetroLcd -> Color(0xFF0F380F)
+                        arenaTheme.isRetroLcd -> RETRO_LCD_INK
                         arenaTheme.isLightBoard -> lightBoardFoodColor(food.type)
                         else -> food.type.color
                     }
@@ -180,7 +330,9 @@ fun SnakeBoardCanvas(
                                 cellMin = cellMin,
                                 isRetroLcd = arenaTheme.isRetroLcd,
                                 isLightBoard = arenaTheme.isLightBoard,
-                                boardBg = arenaTheme.boardBgStart
+                                boardBg = arenaTheme.boardBgStart,
+                                boneStroke = boneStroke,
+                                toothStroke = toothStroke
                             )
                         }
                         FoodType.MAGNET_CORE -> {
@@ -188,7 +340,9 @@ fun SnakeBoardCanvas(
                                 center = center,
                                 cellMin = cellMin,
                                 isRetroLcd = arenaTheme.isRetroLcd,
-                                isLightBoard = arenaTheme.isLightBoard
+                                isLightBoard = arenaTheme.isLightBoard,
+                                arcStroke = magnetArcStroke,
+                                tipStroke = magnetTipStroke
                             )
                         }
                         FoodType.PHASE_GHOST, FoodType.CHRONO_SHARD -> {
@@ -200,19 +354,18 @@ fun SnakeBoardCanvas(
                                 )
                             }
                             val r = cellMin * 0.38f
-                            val diamond = Path().apply {
-                                moveTo(center.x, center.y - r)
-                                lineTo(center.x + r, center.y)
-                                lineTo(center.x, center.y + r)
-                                lineTo(center.x - r, center.y)
-                                close()
-                            }
-                            drawPath(path = diamond, color = fColor)
+                            diamondPath.reset()
+                            diamondPath.moveTo(cx, cy - r)
+                            diamondPath.lineTo(cx + r, cy)
+                            diamondPath.lineTo(cx, cy + r)
+                            diamondPath.lineTo(cx - r, cy)
+                            diamondPath.close()
+                            drawPath(path = diamondPath, color = fColor)
                             if (!arenaTheme.isRetroLcd) {
                                 drawCircle(
                                     color = Color.White.copy(alpha = 0.7f),
                                     radius = cellMin * 0.10f,
-                                    center = Offset(center.x - cellMin * 0.09f, center.y - cellMin * 0.09f)
+                                    center = Offset(cx - cellMin * 0.09f, cy - cellMin * 0.09f)
                                 )
                             }
                         }
@@ -226,10 +379,10 @@ fun SnakeBoardCanvas(
                             }
                             drawCircle(color = fColor, radius = cellMin * 0.36f, center = center)
                             drawCircle(
-                                color = if (arenaTheme.isLightBoard) Color(0xFFFFF8E1) else Color.White,
+                                color = if (arenaTheme.isLightBoard) GOLD_INNER_LIGHT else Color.White,
                                 radius = cellMin * 0.20f,
                                 center = center,
-                                style = Stroke(width = cellMin * 0.06f)
+                                style = goldInnerStroke
                             )
                         }
                         else -> {
@@ -249,7 +402,7 @@ fun SnakeBoardCanvas(
                                 drawCircle(
                                     color = Color.White.copy(alpha = 0.7f),
                                     radius = cellMin * 0.10f,
-                                    center = Offset(center.x - cellMin * 0.09f, center.y - cellMin * 0.09f)
+                                    center = Offset(cx - cellMin * 0.09f, cy - cellMin * 0.09f)
                                 )
                             }
                         }
@@ -259,8 +412,8 @@ fun SnakeBoardCanvas(
                         val rem = food.remainingFraction(gameState.currentTick)
                         val arcColor = when {
                             food.type == FoodType.POISON_SKULL && !arenaTheme.isRetroLcd ->
-                                if (arenaTheme.isLightBoard) Color(0xFFD90429).copy(alpha = 0.90f) else Color(0xFFFF1744).copy(alpha = 0.88f)
-                            arenaTheme.isLightBoard -> Color(0xFF1F2329).copy(alpha = 0.78f)
+                                if (arenaTheme.isLightBoard) LIGHT_BOARD_HAZARD.copy(alpha = 0.90f) else DARK_BOARD_HAZARD.copy(alpha = 0.88f)
+                            arenaTheme.isLightBoard -> LIGHT_EXPIRY_RING.copy(alpha = 0.78f)
                             else -> Color.White.copy(alpha = 0.85f)
                         }
                         drawArc(
@@ -268,14 +421,15 @@ fun SnakeBoardCanvas(
                             startAngle = -90f,
                             sweepAngle = 360f * rem,
                             useCenter = false,
-                            topLeft = Offset(center.x - cellMin * 0.45f, center.y - cellMin * 0.45f),
-                            size = Size(cellMin * 0.90f, cellMin * 0.90f),
-                            style = Stroke(width = cellMin * 0.07f, cap = StrokeCap.Round)
+                            topLeft = Offset(cx - cellMin * 0.45f, cy - cellMin * 0.45f),
+                            size = expirySize,
+                            style = expiryStroke
                         )
                     }
                 }
 
                 // 6. Draw Particle Bursts
+                val burstStroke = drawCache.burstStroke!!
                 for (burst in gameState.recentBursts) {
                     val age = (gameState.currentTick - burst.createdAtTick).coerceAtLeast(0)
                     val progress = (age.toFloat() / 6f).coerceIn(0f, 1f)
@@ -284,115 +438,125 @@ fun SnakeBoardCanvas(
                         color = burst.color.copy(alpha = (1f - progress) * 0.65f),
                         radius = cellMin * (0.35f + progress * 0.85f),
                         center = center,
-                        style = Stroke(width = cellMin * 0.08f)
+                        style = burstStroke
                     )
                 }
 
-                // 7. Draw Snake Body & Articulated Corner Joints
+                // 7. Compute VSYNC-exact sub-tick interpolation (read ONLY in draw phase)
                 val snake = gameState.snake
                 val prevSnake = gameState.previousSnake
-                val interp = if (smoothMovement && gameState.status == GameStatus.RUNNING) {
-                    subTickFraction.coerceIn(0f, 1f)
+                val snakeSize = snake.size
+                val interp = if (smoothMovement && isRunning) {
+                    val nowNanos = frameTimeNanos.longValue
+                    val elapsedNanos = nowNanos - tickClock.tickStartNanos
+                    val intervalNanos = tickClock.tickIntervalNanos.coerceAtLeast(1L)
+                    (elapsedNanos.toFloat() / intervalNanos.toFloat()).coerceIn(0f, 1f)
                 } else {
                     1f
                 }
                 val snakeAlpha = if (phaseGhost) 0.62f else 1.0f
 
-                val drawCoords = Array(snake.size) { i ->
+                drawCache.ensureCoordCapacity(snakeSize)
+                val drawXs = drawCache.drawXs
+                val drawYs = drawCache.drawYs
+                for (i in 0 until snakeSize) {
                     val currPt = snake[i]
-                    val prevPt = prevSnake.getOrNull(i) ?: currPt
+                    val prevPt = if (i < prevSnake.size) prevSnake[i] else currPt
                     if (currPt.manhattanTo(prevPt) <= 1) {
-                        Offset(
-                            x = prevPt.x + (currPt.x - prevPt.x) * interp,
-                            y = prevPt.y + (currPt.y - prevPt.y) * interp
-                        )
+                        drawXs[i] = prevPt.x + (currPt.x - prevPt.x) * interp
+                        drawYs[i] = prevPt.y + (currPt.y - prevPt.y) * interp
                     } else {
-                        Offset(currPt.x.toFloat(), currPt.y.toFloat())
+                        drawXs[i] = currPt.x.toFloat()
+                        drawYs[i] = currPt.y.toFloat()
                     }
                 }
 
                 // Draw active Flux Magnet field around snake head
-                if (gameState.isMagnetActive && drawCoords.isNotEmpty()) {
-                    val headPos = drawCoords[0]
-                    val headCenter = Offset((headPos.x + 0.5f) * cellW, (headPos.y + 0.5f) * cellH)
+                if (gameState.isMagnetActive && snakeSize > 0) {
+                    val headCenter = Offset((drawXs[0] + 0.5f) * cellW, (drawYs[0] + 0.5f) * cellH)
                     val magnetColor = when {
-                        arenaTheme.isRetroLcd -> Color(0xFF0F380F)
-                        arenaTheme.isLightBoard -> Color(0xFF0284C7)
-                        else -> Color(0xFF38BDF8)
+                        arenaTheme.isRetroLcd -> RETRO_LCD_INK
+                        arenaTheme.isLightBoard -> LIGHT_MAGNET
+                        else -> DARK_MAGNET
                     }
                     drawCircle(
                         color = magnetColor.copy(alpha = if (arenaTheme.isLightBoard) 0.28f else 0.22f),
                         radius = cellMin * 3.8f,
                         center = headCenter,
-                        style = Stroke(
-                            width = (cellMin * 0.06f).coerceAtLeast(1.5f),
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(cellMin * 0.35f, cellMin * 0.25f))
-                        )
+                        style = drawCache.magnetFieldStroke!!
                     )
                     drawCircle(
                         color = magnetColor.copy(alpha = 0.50f),
                         radius = cellMin * 0.74f,
                         center = headCenter,
-                        style = Stroke(width = (cellMin * 0.07f).coerceAtLeast(1.5f))
+                        style = drawCache.magnetRingStroke!!
                     )
                 }
 
-                if (snake.size >= 2) {
+                // Draw articulated corner joints using zero-allocation primitive arrays
+                if (snakeSize >= 2) {
                     val inset = 0.10f
-                    val corner = if (arenaTheme.isRetroLcd) cellMin * 0.08f else cellMin * 0.28f
-                    for (i in (snake.size - 2) downTo 0) {
+                    val jointCornerR = if (arenaTheme.isRetroLcd) cellMin * 0.08f else cellMin * 0.28f
+                    val jointCorner = CornerRadius(jointCornerR, jointCornerR)
+                    val denom = (snakeSize - 1).coerceAtLeast(1).toFloat()
+                    for (i in (snakeSize - 2) downTo 0) {
                         val currA = snake[i]
                         val currB = snake[i + 1]
                         if (currA.manhattanTo(currB) == 1) {
-                            val c1 = drawCoords[i]
-                            val c2 = drawCoords[i + 1]
-                            val pivot = Offset(currB.x.toFloat(), currB.y.toFloat())
-                            val t = (i + 0.5f) / (snake.size - 1).coerceAtLeast(1).toFloat()
+                            val c1x = drawXs[i]
+                            val c1y = drawYs[i]
+                            val c2x = drawXs[i + 1]
+                            val c2y = drawYs[i + 1]
+                            val pivotX = currB.x.toFloat()
+                            val pivotY = currB.y.toFloat()
+                            val t = (i + 0.5f) / denom
                             val jointColor = if (arenaTheme.isRetroLcd) {
-                                Color(0xFF0F380F)
+                                RETRO_LCD_INK
                             } else {
                                 lerp(skin.bodyStartColor, skin.bodyEndColor, t)
                             }.copy(alpha = snakeAlpha)
 
-                            // Sub-joint A: from interpolated segment i to grid pivot (currB)
-                            if (abs(c1.x - pivot.x) + abs(c1.y - pivot.y) <= 1.05f) {
-                                val minXA = min(c1.x, pivot.x) + inset
-                                val minYA = min(c1.y, pivot.y) + inset
-                                val maxXA = max(c1.x, pivot.x) + 1f - inset
-                                val maxYA = max(c1.y, pivot.y) + 1f - inset
+                            if (abs(c1x - pivotX) + abs(c1y - pivotY) <= 1.05f) {
+                                val minXA = min(c1x, pivotX) + inset
+                                val minYA = min(c1y, pivotY) + inset
+                                val maxXA = max(c1x, pivotX) + 1f - inset
+                                val maxYA = max(c1y, pivotY) + 1f - inset
                                 drawRoundRect(
                                     color = jointColor,
                                     topLeft = Offset(minXA * cellW, minYA * cellH),
                                     size = Size((maxXA - minXA) * cellW, (maxYA - minYA) * cellH),
-                                    cornerRadius = CornerRadius(corner, corner)
+                                    cornerRadius = jointCorner
                                 )
                             }
 
-                            // Sub-joint B: from grid pivot (currB) to interpolated segment i+1
-                            if (abs(c2.x - pivot.x) + abs(c2.y - pivot.y) <= 1.05f) {
-                                val minXB = min(c2.x, pivot.x) + inset
-                                val minYB = min(c2.y, pivot.y) + inset
-                                val maxXB = max(c2.x, pivot.x) + 1f - inset
-                                val maxYB = max(c2.y, pivot.y) + 1f - inset
+                            if (abs(c2x - pivotX) + abs(c2y - pivotY) <= 1.05f) {
+                                val minXB = min(c2x, pivotX) + inset
+                                val minYB = min(c2y, pivotY) + inset
+                                val maxXB = max(c2x, pivotX) + 1f - inset
+                                val maxYB = max(c2y, pivotY) + 1f - inset
                                 drawRoundRect(
                                     color = jointColor,
                                     topLeft = Offset(minXB * cellW, minYB * cellH),
                                     size = Size((maxXB - minXB) * cellW, (maxYB - minYB) * cellH),
-                                    cornerRadius = CornerRadius(corner, corner)
+                                    cornerRadius = jointCorner
                                 )
                             }
                         }
                     }
                 }
 
-                for (i in (snake.size - 1) downTo 0) {
-                    val drawPos = drawCoords[i]
+                val segCornerR = if (arenaTheme.isRetroLcd) cellMin * 0.08f else cellMin * 0.32f
+                val segCorner = CornerRadius(segCornerR, segCornerR)
+                val segDenom = (snakeSize - 1).coerceAtLeast(1).toFloat()
+                for (i in (snakeSize - 1) downTo 0) {
+                    val drawX = drawXs[i]
+                    val drawY = drawYs[i]
                     val isHead = (i == 0)
-                    val isTail = (i == snake.size - 1 && snake.size > 2)
-                    val t = if (snake.size <= 1) 0f else i.toFloat() / (snake.size - 1).toFloat()
+                    val isTail = (i == snakeSize - 1 && snakeSize > 2)
+                    val t = if (snakeSize <= 1) 0f else i.toFloat() / segDenom
 
                     val segColor = when {
-                        arenaTheme.isRetroLcd -> Color(0xFF0F380F)
+                        arenaTheme.isRetroLcd -> RETRO_LCD_INK
                         isHead -> skin.headColor
                         else -> lerp(skin.bodyStartColor, skin.bodyEndColor, t)
                     }.copy(alpha = snakeAlpha)
@@ -402,18 +566,17 @@ fun SnakeBoardCanvas(
                         isTail -> 0.15f
                         else -> 0.09f
                     }
-                    val segLeft = (drawPos.x + insetRatio) * cellW
-                    val segTop = (drawPos.y + insetRatio) * cellH
+                    val segLeft = (drawX + insetRatio) * cellW
+                    val segTop = (drawY + insetRatio) * cellH
                     val segW = cellW * (1f - insetRatio * 2f)
                     val segH = cellH * (1f - insetRatio * 2f)
-                    val corner = if (arenaTheme.isRetroLcd) cellMin * 0.08f else cellMin * 0.32f
 
                     if (isHead && !arenaTheme.isRetroLcd) {
                         val glowAlpha = if (arenaTheme.isLightBoard) 0.14f else 0.25f
                         drawCircle(
                             color = skin.glowColor.copy(alpha = glowAlpha * snakeAlpha),
                             radius = cellMin * 0.58f,
-                            center = Offset((drawPos.x + 0.5f) * cellW, (drawPos.y + 0.5f) * cellH)
+                            center = Offset((drawX + 0.5f) * cellW, (drawY + 0.5f) * cellH)
                         )
                     }
 
@@ -421,13 +584,13 @@ fun SnakeBoardCanvas(
                         color = segColor,
                         topLeft = Offset(segLeft, segTop),
                         size = Size(segW, segH),
-                        cornerRadius = CornerRadius(corner, corner)
+                        cornerRadius = segCorner
                     )
 
                     if (isHead) {
                         drawSerpentEyes(
-                            headX = drawPos.x,
-                            headY = drawPos.y,
+                            headX = drawX,
+                            headY = drawY,
                             cellW = cellW,
                             cellH = cellH,
                             cellMin = cellMin,
@@ -437,18 +600,16 @@ fun SnakeBoardCanvas(
                     }
                 }
 
-                // 8. Draw Outer Arena Containment / Wrap Border
-                val borderStroke = (cellMin * 0.11f).coerceAtLeast(3f)
-                val borderEffect = if (gameState.mode.wrapsWalls) {
-                    PathEffect.dashPathEffect(floatArrayOf(cellMin * 0.45f, cellMin * 0.28f), 0f)
-                } else {
-                    null
-                }
+                // 8. Draw Outer Arena Containment / Wrap Border (cached Stroke)
                 drawRoundRect(
                     color = arenaTheme.wallColor,
-                    cornerRadius = CornerRadius(cellMin * 0.45f, cellMin * 0.45f),
+                    cornerRadius = cornerBoard,
                     size = size,
-                    style = Stroke(width = borderStroke, pathEffect = borderEffect)
+                    style = if (gameState.mode.wrapsWalls) {
+                        drawCache.borderStrokeWrap!!
+                    } else {
+                        drawCache.borderStrokeSolid!!
+                    }
                 )
             }
         }
@@ -463,7 +624,7 @@ private fun lightBoardFoodColor(type: FoodType): Color = when (type) {
     FoodType.SCORE_OVERDRIVE -> Color(0xFF059669)
     FoodType.MAGNET_CORE -> Color(0xFF0284C7)
     FoodType.SHRINK_CAPSULE -> Color(0xFFEA580C)
-    FoodType.POISON_SKULL -> Color(0xFF23262B)
+    FoodType.POISON_SKULL -> LIGHT_BOARD_SKULL
 }
 
 private fun DrawScope.drawPoisonSkull(
@@ -471,26 +632,27 @@ private fun DrawScope.drawPoisonSkull(
     cellMin: Float,
     isRetroLcd: Boolean,
     isLightBoard: Boolean,
-    boardBg: Color
+    boardBg: Color,
+    boneStroke: Stroke,
+    toothStroke: Stroke
 ) {
     val skullColor = when {
-        isRetroLcd -> Color(0xFF0F380F)
-        isLightBoard -> Color(0xFF23262B)
-        else -> Color(0xFFD9F99D)
+        isRetroLcd -> RETRO_LCD_INK
+        isLightBoard -> LIGHT_BOARD_SKULL
+        else -> DARK_BOARD_SKULL
     }
     val hazardGlow = when {
-        isRetroLcd -> Color(0xFF306230)
-        isLightBoard -> Color(0xFFD90429)
-        else -> Color(0xFFFF1744)
+        isRetroLcd -> RETRO_LCD_SKULL_GLOW
+        isLightBoard -> LIGHT_BOARD_HAZARD
+        else -> DARK_BOARD_HAZARD
     }
     val socketColor = when {
         isRetroLcd -> boardBg
-        isLightBoard -> Color(0xFFF2EFE9)
-        else -> Color(0xFF1F0910)
+        isLightBoard -> LIGHT_BOARD_SOCKET
+        else -> DARK_BOARD_SOCKET
     }
 
     if (!isRetroLcd) {
-        // Danger aura behind skull
         drawCircle(
             color = hazardGlow.copy(alpha = if (isLightBoard) 0.16f else 0.26f),
             radius = cellMin * 0.48f,
@@ -498,34 +660,29 @@ private fun DrawScope.drawPoisonSkull(
         )
     }
 
-    // Crossbones / Hazard X behind cranium
     val boneSpan = cellMin * 0.34f
-    val boneStroke = (cellMin * 0.08f).coerceAtLeast(1.5f)
+    val boneColor = if (isRetroLcd) skullColor else hazardGlow
     drawLine(
-        color = if (isRetroLcd) skullColor else hazardGlow,
+        color = boneColor,
         start = Offset(center.x - boneSpan, center.y - boneSpan),
         end = Offset(center.x + boneSpan, center.y + boneSpan),
-        strokeWidth = boneStroke,
+        strokeWidth = boneStroke.width,
         cap = StrokeCap.Round
     )
     drawLine(
-        color = if (isRetroLcd) skullColor else hazardGlow,
+        color = boneColor,
         start = Offset(center.x + boneSpan, center.y - boneSpan),
         end = Offset(center.x - boneSpan, center.y + boneSpan),
-        strokeWidth = boneStroke,
+        strokeWidth = boneStroke.width,
         cap = StrokeCap.Round
     )
 
-    // Upper Skull Cranium
-    val craniumRadius = cellMin * 0.27f
-    val craniumCenter = Offset(center.x, center.y - cellMin * 0.05f)
     drawCircle(
         color = skullColor,
-        radius = craniumRadius,
-        center = craniumCenter
+        radius = cellMin * 0.27f,
+        center = Offset(center.x, center.y - cellMin * 0.05f)
     )
 
-    // Lower Jaw Block
     val jawW = cellMin * 0.30f
     val jawH = cellMin * 0.20f
     drawRoundRect(
@@ -535,7 +692,6 @@ private fun DrawScope.drawPoisonSkull(
         cornerRadius = CornerRadius(cellMin * 0.06f, cellMin * 0.06f)
     )
 
-    // Eye Sockets (left & right)
     val eyeOffsetX = cellMin * 0.10f
     val eyeY = center.y - cellMin * 0.06f
     val eyeR = (cellMin * 0.065f).coerceAtLeast(1.5f)
@@ -543,28 +699,17 @@ private fun DrawScope.drawPoisonSkull(
     drawCircle(color = socketColor, radius = eyeR, center = Offset(center.x + eyeOffsetX, eyeY))
 
     if (!isRetroLcd) {
-        // Glowing red pupils inside skull sockets
-        drawCircle(
-            color = hazardGlow,
-            radius = eyeR * 0.48f,
-            center = Offset(center.x - eyeOffsetX, eyeY)
-        )
-        drawCircle(
-            color = hazardGlow,
-            radius = eyeR * 0.48f,
-            center = Offset(center.x + eyeOffsetX, eyeY)
-        )
+        drawCircle(color = hazardGlow, radius = eyeR * 0.48f, center = Offset(center.x - eyeOffsetX, eyeY))
+        drawCircle(color = hazardGlow, radius = eyeR * 0.48f, center = Offset(center.x + eyeOffsetX, eyeY))
     }
 
-    // Jaw Teeth lines
-    val toothStroke = (cellMin * 0.035f).coerceAtLeast(1f)
-    for (dxFactor in listOf(-0.06f, 0f, 0.06f)) {
+    for (dxFactor in TOOTH_OFFSETS) {
         val tx = center.x + cellMin * dxFactor
         drawLine(
             color = socketColor,
             start = Offset(tx, center.y + cellMin * 0.12f),
             end = Offset(tx, center.y + cellMin * 0.24f),
-            strokeWidth = toothStroke
+            strokeWidth = toothStroke.width
         )
     }
 }
@@ -573,24 +718,26 @@ private fun DrawScope.drawMagnetOrb(
     center: Offset,
     cellMin: Float,
     isRetroLcd: Boolean,
-    isLightBoard: Boolean
+    isLightBoard: Boolean,
+    arcStroke: Stroke,
+    tipStroke: Stroke
 ) {
     val fieldColor = when {
-        isRetroLcd -> Color(0xFF0F380F)
-        isLightBoard -> Color(0xFF0284C7)
-        else -> Color(0xFF38BDF8)
+        isRetroLcd -> RETRO_LCD_INK
+        isLightBoard -> LIGHT_MAGNET
+        else -> DARK_MAGNET
     }
     val archColor = when {
-        isRetroLcd -> Color(0xFF0F380F)
-        isLightBoard -> Color(0xFF0369A1)
-        else -> Color(0xFF0284C7)
+        isRetroLcd -> RETRO_LCD_INK
+        isLightBoard -> LIGHT_MAGNET_ARCH
+        else -> LIGHT_MAGNET
     }
     val poleRed = when {
-        isRetroLcd -> Color(0xFF0F380F)
-        isLightBoard -> Color(0xFFD91E48)
-        else -> Color(0xFFFF2A6D)
+        isRetroLcd -> RETRO_LCD_INK
+        isLightBoard -> LIGHT_MAGNET_POLE
+        else -> DARK_MAGNET_POLE
     }
-    val poleTip = if (isLightBoard) Color(0xFF334155) else Color.White
+    val poleTip = if (isLightBoard) LIGHT_MAGNET_TIP else Color.White
 
     if (!isRetroLcd) {
         drawCircle(
@@ -600,12 +747,10 @@ private fun DrawScope.drawMagnetOrb(
         )
     }
 
-    // Horseshoe U-Magnet Arch (opening facing up)
     val uRadius = cellMin * 0.22f
-    val strokeW = (cellMin * 0.11f).coerceAtLeast(2f)
+    val strokeW = arcStroke.width
     val archCenterY = center.y + cellMin * 0.02f
 
-    // Bottom semicircle of U
     drawArc(
         color = archColor,
         startAngle = 0f,
@@ -613,10 +758,9 @@ private fun DrawScope.drawMagnetOrb(
         useCenter = false,
         topLeft = Offset(center.x - uRadius, archCenterY - uRadius),
         size = Size(uRadius * 2f, uRadius * 2f),
-        style = Stroke(width = strokeW, cap = StrokeCap.Butt)
+        style = arcStroke
     )
 
-    // Left & Right vertical arms of U
     val armTopY = center.y - cellMin * 0.20f
     drawLine(
         color = poleRed,
@@ -633,27 +777,31 @@ private fun DrawScope.drawMagnetOrb(
         cap = StrokeCap.Butt
     )
 
-    // Pole tips at the top of the arms
     if (!isRetroLcd) {
         val tipHeight = cellMin * 0.07f
         drawLine(
             color = poleTip,
             start = Offset(center.x - uRadius, armTopY),
             end = Offset(center.x - uRadius, armTopY + tipHeight),
-            strokeWidth = strokeW,
+            strokeWidth = tipStroke.width,
             cap = StrokeCap.Square
         )
         drawLine(
             color = poleTip,
             start = Offset(center.x + uRadius, armTopY),
             end = Offset(center.x + uRadius, armTopY + tipHeight),
-            strokeWidth = strokeW,
+            strokeWidth = tipStroke.width,
             cap = StrokeCap.Square
         )
     }
 }
 
-private fun DrawScope.drawPortalNode(center: Offset, cellMin: Float, color: Color) {
+private fun DrawScope.drawPortalNode(
+    center: Offset,
+    cellMin: Float,
+    color: Color,
+    stroke: Stroke
+) {
     drawCircle(
         color = color.copy(alpha = 0.22f),
         radius = cellMin * 0.46f,
@@ -663,7 +811,7 @@ private fun DrawScope.drawPortalNode(center: Offset, cellMin: Float, color: Colo
         color = color,
         radius = cellMin * 0.36f,
         center = center,
-        style = Stroke(width = cellMin * 0.09f)
+        style = stroke
     )
     drawCircle(
         color = Color.White,

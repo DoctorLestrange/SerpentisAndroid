@@ -1,5 +1,6 @@
 package com.doctorlestrange.serpentis
 
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -72,8 +73,35 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        enableHighRefreshRate()
         setContent {
             SerpentisApp()
+        }
+    }
+
+    private fun enableHighRefreshRate() {
+        runCatching {
+            val activeDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display
+            } else {
+                @Suppress("DEPRECATION")
+                windowManager.defaultDisplay
+            } ?: return
+
+            val currentMode = activeDisplay.mode ?: return
+            // Pick the highest supported refresh rate at the exact same physical resolution
+            val bestMode = activeDisplay.supportedModes
+                .filter {
+                    it.physicalWidth == currentMode.physicalWidth &&
+                        it.physicalHeight == currentMode.physicalHeight
+                }
+                .maxByOrNull { it.refreshRate } ?: return
+
+            if (bestMode.refreshRate > currentMode.refreshRate + 0.5f) {
+                val params = window.attributes
+                params.preferredDisplayModeId = bestMode.modeId
+                window.attributes = params
+            }
         }
     }
 }
@@ -131,8 +159,8 @@ fun SerpentisApp(
     val currentDestination by viewModel.currentDestination.collectAsStateWithLifecycle()
     val gameState by viewModel.gameState.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val subTickFraction by viewModel.subTickFraction.collectAsStateWithLifecycle()
     val runsByScore by viewModel.runsByScore.collectAsStateWithLifecycle()
+    val filteredRunCount by viewModel.filteredRunCount.collectAsStateWithLifecycle()
     val careerStats by viewModel.careerStats.collectAsStateWithLifecycle()
     val savedGame by viewModel.savedGame.collectAsStateWithLifecycle()
     val achievements by viewModel.achievements.collectAsStateWithLifecycle()
@@ -278,22 +306,26 @@ fun SerpentisApp(
                             onResumeSavedGame = { viewModel.resumeFromSavedEntity() },
                             onDiscardSavedGame = viewModel::discardSavedGame
                         )
-                        AppDestination.ARENA -> ArenaScreen(
-                            gameState = gameState,
-                            settings = settings,
-                            subTickFraction = subTickFraction,
-                            onDirectionInput = viewModel::onDirectionInput,
-                            onRelativeTurnInput = viewModel::onRelativeTurnInput,
-                            onStartOrResume = viewModel::startOrResumeGame,
-                            onTogglePause = viewModel::togglePauseResume,
-                            onRestartGame = {
-                                viewModel.prepareFreshArena(clearExistingSave = true)
-                                viewModel.startOrResumeGame()
-                            },
-                            onToggleFullAreaGrid = viewModel::toggleFullAreaGrid,
-                            onPlayAreaSizeChanged = viewModel::onPlayAreaSizeChanged,
-                            onExitToHome = { viewModel.navigateTo(AppDestination.HOME) }
-                        )
+                        AppDestination.ARENA -> {
+                            val tickClock by viewModel.tickClock.collectAsStateWithLifecycle()
+                            ArenaScreen(
+                                gameState = gameState,
+                                settings = settings,
+                                tickClock = tickClock,
+                                onDirectionInput = viewModel::onDirectionInput,
+                                onRelativeTurnInput = viewModel::onRelativeTurnInput,
+                                onStartOrResume = viewModel::startOrResumeGame,
+                                onTogglePause = viewModel::togglePauseResume,
+                                onRestartGame = {
+                                    viewModel.prepareFreshArena(clearExistingSave = true)
+                                    viewModel.startOrResumeGame()
+                                },
+                                onToggleFullAreaGrid = viewModel::toggleFullAreaGrid,
+                                onPlayAreaSizeChanged = viewModel::onPlayAreaSizeChanged,
+                                onDiscardAndExit = viewModel::discardCurrentAndExitToHome,
+                                onExitToHome = { viewModel.navigateTo(AppDestination.HOME) }
+                            )
+                        }
                         AppDestination.WORKSHOP -> WorkshopScreen(
                             settings = settings,
                             onSelectAppThemeMode = viewModel::setAppThemeMode,
@@ -307,10 +339,12 @@ fun SerpentisApp(
                         )
                         AppDestination.RECORDS -> RecordsScreen(
                             runsByScore = runsByScore,
+                            totalFilteredCount = filteredRunCount,
                             careerStats = careerStats,
                             achievements = achievements,
                             selectedModeFilter = selectedModeFilter,
                             onSelectModeFilter = viewModel::setRecordsModeFilter,
+                            onLoadMore = viewModel::loadMoreRecords,
                             onClearHistory = viewModel::clearAllHistory,
                             onBack = { viewModel.navigateTo(AppDestination.HOME) }
                         )
