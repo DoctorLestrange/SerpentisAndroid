@@ -77,11 +77,11 @@ class GameViewModel(
         _recordsLimit
     ) { mode, limit -> mode to limit }
         .flatMapLatest { (mode, limit) -> repository.getTopRuns(mode, limit) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val filteredRunCount: StateFlow<Int> = _selectedRecordsModeFilter
         .flatMapLatest { mode -> repository.getRunCount(mode) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
     val careerStats: StateFlow<CareerStats> = repository.careerStatsFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, CareerStats())
@@ -90,7 +90,7 @@ class GameViewModel(
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val achievements: StateFlow<List<AchievementEntity>> = repository.achievementsFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val _currentDestination = MutableStateFlow(AppDestination.HOME)
     val currentDestination: StateFlow<AppDestination> = _currentDestination.asStateFlow()

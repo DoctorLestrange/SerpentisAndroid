@@ -1,9 +1,11 @@
 package com.doctorlestrange.serpentis.data
 
+import androidx.compose.runtime.Immutable
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
+@Immutable
 @Entity(
     tableName = "run_records",
     indices = [
@@ -33,6 +35,7 @@ data class RunRecordEntity(
     val timestamp: Long = System.currentTimeMillis()
 )
 
+@Immutable
 @Entity(tableName = "saved_game")
 data class SavedGameEntity(
     @PrimaryKey val slotId: Int = 1,
@@ -69,6 +72,7 @@ data class SavedGameEntity(
     val savedAtTimestamp: Long = System.currentTimeMillis()
 )
 
+@Immutable
 @Entity(tableName = "achievements")
 data class AchievementEntity(
     @PrimaryKey val id: String,

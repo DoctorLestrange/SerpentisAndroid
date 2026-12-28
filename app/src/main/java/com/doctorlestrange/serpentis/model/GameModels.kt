@@ -1004,6 +1004,7 @@ data class GameState(
     }
 }
 
+@Immutable
 data class AchievementDef(
     val id: String,
     val title: String,

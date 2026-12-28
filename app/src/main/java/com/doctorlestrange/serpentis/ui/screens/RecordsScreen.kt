@@ -1,14 +1,12 @@
 package com.doctorlestrange.serpentis.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -54,6 +52,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.doctorlestrange.serpentis.R
 import com.doctorlestrange.serpentis.data.AchievementEntity
@@ -67,6 +66,25 @@ import com.doctorlestrange.serpentis.model.ScoreMultiplierBreakdown
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+private val ACHIEVEMENT_ROWS: List<List<AchievementDef>> = AchievementCatalog.ALL.chunked(2)
+private val MODE_TITLES: Map<String, String> = GameMode.entries.associate { it.name to it.title }
+private val DIFFICULTY_TITLES: Map<String, String> = Difficulty.entries.associate { it.name to it.title }
+
+private var cachedDateFormatLocale: Locale? = null
+private var cachedDateFormat: SimpleDateFormat? = null
+
+private fun mainThreadDateFormat(): SimpleDateFormat {
+    val currentLocale = Locale.getDefault()
+    val existing = cachedDateFormat
+    if (existing != null && cachedDateFormatLocale == currentLocale) {
+        return existing
+    }
+    return SimpleDateFormat("MMM d, HH:mm", currentLocale).also {
+        cachedDateFormatLocale = currentLocale
+        cachedDateFormat = it
+    }
+}
 
 @Composable
 fun RecordsScreen(
@@ -85,14 +103,17 @@ fun RecordsScreen(
 
     var showClearDialog by remember { mutableStateOf(false) }
 
-    val dateFormat = remember { SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()) }
+    val dateFormat = remember { mainThreadDateFormat() }
 
-    val achievementMap = remember(achievements) {
-        achievements.associateBy { it.id }
-    }
-
-    val unlockedCount = remember(achievements) {
-        achievements.count { it.isUnlocked }
+    val (achievementMap, unlockedCount) = remember(achievements) {
+        var unlocked = 0
+        val map = HashMap<String, AchievementEntity>(achievements.size)
+        for (i in 0 until achievements.size) {
+            val a = achievements[i]
+            map[a.id] = a
+            if (a.isUnlocked) unlocked++
+        }
+        map to unlocked
     }
 
     Box(
@@ -232,7 +253,7 @@ fun RecordsScreen(
 
             // Achievement Cards (2 per row)
             items(
-                items = AchievementCatalog.ALL.chunked(2),
+                items = ACHIEVEMENT_ROWS,
                 key = { pair -> pair.first().id },
                 contentType = { "achievement_row" }
             ) { pair ->
@@ -434,19 +455,17 @@ private fun AchievementCard(
     val accent = if (isUnlocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
 
     Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .border(
-                width = if (isUnlocked) 1.5.dp else 1.dp,
-                color = accent,
-                shape = RoundedCornerShape(14.dp)
-            ),
+        modifier = modifier,
         color = if (isUnlocked) {
             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
         } else {
             MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
         },
-        shape = RoundedCornerShape(14.dp)
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(
+            width = if (isUnlocked) 1.5.dp else 1.dp,
+            color = accent
+        )
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
@@ -503,7 +522,6 @@ private fun AchievementCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RunRecordItemCard(
     record: RunRecordEntity,
@@ -516,12 +534,8 @@ private fun RunRecordItemCard(
     } else {
         "${seconds}s"
     }
-    val modeLabel = remember(record.gameMode) {
-        runCatching { GameMode.valueOf(record.gameMode).title }.getOrDefault(record.gameMode)
-    }
-    val difficultyLabel = remember(record.difficulty) {
-        runCatching { Difficulty.valueOf(record.difficulty).title }.getOrDefault(record.difficulty)
-    }
+    val modeLabel = MODE_TITLES[record.gameMode] ?: record.gameMode
+    val difficultyLabel = DIFFICULTY_TITLES[record.difficulty] ?: record.difficulty
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -555,19 +569,23 @@ private fun RunRecordItemCard(
                     maxLines = 1
                 )
             }
-            FlowRow(
+            // Single-pass Row instead of FlowRow cuts layout/measure overhead per card on budget phones
+            Row(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
                     color = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = RoundedCornerShape(6.dp)
+                    shape = RoundedCornerShape(6.dp),
+                    modifier = Modifier.weight(1f, fill = false)
                 ) {
                     Text(
                         text = modeLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                     )
                 }
