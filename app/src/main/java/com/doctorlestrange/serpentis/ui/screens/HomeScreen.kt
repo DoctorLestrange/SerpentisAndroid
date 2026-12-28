@@ -583,33 +583,6 @@ private fun CustomizeDifficultyDialog(
                         color = ratingColor,
                         trackColor = MaterialTheme.colorScheme.surface
                     )
-
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        breakdown.factors.forEach { factor ->
-                            val isNeutral = kotlin.math.abs(factor.multiplier - 1.0f) < 0.005f
-                            val isBoost = factor.multiplier > 1.005f
-                            val chipColor = when {
-                                isNeutral -> MaterialTheme.colorScheme.onSurfaceVariant
-                                isBoost -> MaterialTheme.colorScheme.primary
-                                else -> MaterialTheme.colorScheme.secondary
-                            }
-                            Surface(
-                                color = MaterialTheme.colorScheme.surface,
-                                shape = RoundedCornerShape(6.dp)
-                            ) {
-                                Text(
-                                    text = "${factor.label}: ${ScoreMultiplierBreakdown.formatMultiplier(factor.multiplier)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = chipColor,
-                                    fontWeight = if (isNeutral) FontWeight.Normal else FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                    }
                 }
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
@@ -623,6 +596,34 @@ private fun CustomizeDifficultyDialog(
                         .padding(horizontal = 18.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
+                    // Live factor breakdown chips kept in the scroll body so short landscape dialogs stay spacious
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        breakdown.factors.forEach { factor ->
+                            val isNeutral = kotlin.math.abs(factor.multiplier - 1.0f) < 0.005f
+                            val isBoost = factor.multiplier > 1.005f
+                            val chipColor = when {
+                                isNeutral -> MaterialTheme.colorScheme.onSurfaceVariant
+                                isBoost -> MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.secondary
+                            }
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text(
+                                    text = "${factor.label}: ${ScoreMultiplierBreakdown.formatMultiplier(factor.multiplier)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = chipColor,
+                                    fontWeight = if (isNeutral) FontWeight.Normal else FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+
                     // 1. Arena Mode & Labyrinth Layout
                     CustomizeSection(
                         icon = Icons.Filled.Bolt,
@@ -1134,14 +1135,13 @@ private fun SavedRunCard(
         ),
         shape = RoundedCornerShape(18.dp)
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Filled.Restore,
@@ -1156,7 +1156,6 @@ private fun SavedRunCard(
                         color = MaterialTheme.colorScheme.secondary
                     )
                 }
-                Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = "$modeDisplay • $diffDisplay • Score ${savedGame.score} • ${savedGame.applesEaten} Apples",
                     style = MaterialTheme.typography.bodyMedium,
@@ -1164,13 +1163,18 @@ private fun SavedRunCard(
                     fontWeight = FontWeight.Medium
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 TextButton(
                     onClick = onDiscard,
                     modifier = Modifier.testTag("discard_saved_run_button")
                 ) {
                     Text(stringResource(R.string.discard_saved_run))
                 }
+                Spacer(modifier = Modifier.width(8.dp))
                 Button(
                     onClick = onResume,
                     colors = ButtonDefaults.buttonColors(

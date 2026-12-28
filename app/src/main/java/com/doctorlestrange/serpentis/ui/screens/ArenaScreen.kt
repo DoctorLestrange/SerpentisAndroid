@@ -114,7 +114,8 @@ fun ArenaScreen(
     val currentOnDirectionInput by rememberUpdatedState(onDirectionInput)
     val currentOnStartOrResume by rememberUpdatedState(onStartOrResume)
 
-    val isCompactPadding = gameState.boardWidth != gameState.boardHeight || settings.fullAreaGrid
+    val isNonSquareRun = gameState.boardWidth != gameState.boardHeight
+    val isCompactPadding = isNonSquareRun
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -270,7 +271,7 @@ fun ArenaScreen(
                     arenaTheme = settings.arenaTheme,
                     showGridLines = settings.showGridLines,
                     smoothMovement = settings.smoothMovement,
-                    fullAreaGrid = settings.fullAreaGrid,
+                    fullAreaGrid = isNonSquareRun,
                     tickClock = tickClock,
                     modifier = Modifier.fillMaxSize()
                 )
@@ -335,8 +336,8 @@ fun ArenaScreen(
                     onRelativeTurn = onRelativeTurnInput,
                     onTogglePause = onTogglePause,
                     modifier = Modifier.padding(
-                        top = if (settings.fullAreaGrid) 2.dp else 6.dp,
-                        bottom = if (settings.fullAreaGrid) 2.dp else 4.dp
+                        top = if (isCompactPadding) 2.dp else 6.dp,
+                        bottom = if (isCompactPadding) 2.dp else 4.dp
                     )
                 )
             }
