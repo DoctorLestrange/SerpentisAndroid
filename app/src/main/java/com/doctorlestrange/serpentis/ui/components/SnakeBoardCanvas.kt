@@ -48,6 +48,7 @@ import kotlinx.coroutines.isActive
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 private val TOOTH_OFFSETS = floatArrayOf(-0.06f, 0f, 0.06f)
 private val RETRO_LCD_INK = Color(0xFF0F380F)
@@ -447,8 +448,8 @@ fun SnakeBoardCanvas(
             val effectivePhaseGhost = phaseGhost && gameState.obstacles.isNotEmpty()
 
             // 1. Blit cached static arena layer in ONE GPU texture draw (or fallback directly on low-mem failure)
-            val wPx = size.width.toInt().coerceAtLeast(1)
-            val hPx = size.height.toInt().coerceAtLeast(1)
+            val wPx = size.width.roundToInt().coerceAtLeast(1)
+            val hPx = size.height.roundToInt().coerceAtLeast(1)
             val cachedLayer = drawCache.ensureStaticLayer(
                 widthPx = wPx,
                 heightPx = hPx,

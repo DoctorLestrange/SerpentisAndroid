@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,6 +91,7 @@ private fun DPadControls(
     modifier: Modifier = Modifier
 ) {
     var centerPressed by remember { mutableStateOf(false) }
+    val currentOnTogglePause by rememberUpdatedState(onTogglePause)
     val pauseDesc = if (isRunning) "Pause Game" else "Resume Game"
 
     Column(
@@ -134,17 +136,20 @@ private fun DPadControls(
                             true
                         }
                     }
-                    .pointerInput(onTogglePause) {
+                    .pointerInput(Unit) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
                             down.consume()
                             centerPressed = true
-                            onTogglePause()
-                            do {
-                                val event = awaitPointerEvent()
-                                event.changes.forEach { it.consume() }
-                            } while (event.changes.any { it.pressed })
-                            centerPressed = false
+                            try {
+                                currentOnTogglePause()
+                                do {
+                                    val event = awaitPointerEvent()
+                                    event.changes.forEach { it.consume() }
+                                } while (event.changes.any { it.pressed })
+                            } finally {
+                                centerPressed = false
+                            }
                         }
                     }
                     .testTag("dpad_center_pause"),
@@ -266,6 +271,7 @@ private fun InstantSteerPaddle(
     modifier: Modifier = Modifier
 ) {
     var isPressed by remember { mutableStateOf(false) }
+    val currentOnPress by rememberUpdatedState(onPress)
     val accent = if (isRight) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
 
     Surface(
@@ -277,21 +283,24 @@ private fun InstantSteerPaddle(
                 role = Role.Button
                 contentDescription = label
                 onClick {
-                    onPress()
+                    currentOnPress()
                     true
                 }
             }
-            .pointerInput(onPress) {
+            .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
                     isPressed = true
-                    onPress()
-                    do {
-                        val event = awaitPointerEvent()
-                        event.changes.forEach { it.consume() }
-                    } while (event.changes.any { it.pressed })
-                    isPressed = false
+                    try {
+                        currentOnPress()
+                        do {
+                            val event = awaitPointerEvent()
+                            event.changes.forEach { it.consume() }
+                        } while (event.changes.any { it.pressed })
+                    } finally {
+                        isPressed = false
+                    }
                 }
             }
             .testTag(testTag),
@@ -348,6 +357,7 @@ private fun ArcadePadButton(
     onPress: () -> Unit
 ) {
     var isPressed by remember { mutableStateOf(false) }
+    val currentOnPress by rememberUpdatedState(onPress)
     val primary = MaterialTheme.colorScheme.primary
 
     Box(
@@ -367,21 +377,24 @@ private fun ArcadePadButton(
                 role = Role.Button
                 contentDescription = contentDesc
                 onClick {
-                    onPress()
+                    currentOnPress()
                     true
                 }
             }
-            .pointerInput(onPress) {
+            .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
                     isPressed = true
-                    onPress()
-                    do {
-                        val event = awaitPointerEvent()
-                        event.changes.forEach { it.consume() }
-                    } while (event.changes.any { it.pressed })
-                    isPressed = false
+                    try {
+                        currentOnPress()
+                        do {
+                            val event = awaitPointerEvent()
+                            event.changes.forEach { it.consume() }
+                        } while (event.changes.any { it.pressed })
+                    } finally {
+                        isPressed = false
+                    }
                 }
             }
             .testTag(testTag),

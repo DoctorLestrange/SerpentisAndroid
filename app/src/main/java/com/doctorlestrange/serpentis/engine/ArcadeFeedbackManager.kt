@@ -23,6 +23,7 @@ class ArcadeFeedbackManager(context: Context) {
 
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val poolLock = Any()
 
     private val vibrator: Vibrator? = runCatching {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -143,7 +144,9 @@ class ArcadeFeedbackManager(context: Context) {
             val pcm = synthesizePcm(steps)
             writeWavFile(file, pcm, SAMPLE_RATE)
         }
-        return if (isReleased) 0 else pool.load(file.absolutePath, 1)
+        return synchronized(poolLock) {
+            if (isReleased) 0 else pool.load(file.absolutePath, 1)
+        }
     }
 
     fun onTurn(soundEnabled: Boolean, hapticsEnabled: Boolean) {
@@ -207,8 +210,10 @@ class ArcadeFeedbackManager(context: Context) {
         val pool = soundPool ?: return
         scope.launch {
             runCatching {
-                if (!isReleased) {
-                    pool.play(soundId, volume, volume, 1, 0, rate)
+                synchronized(poolLock) {
+                    if (!isReleased) {
+                        pool.play(soundId, volume, volume, 1, 0, rate)
+                    }
                 }
             }
         }
@@ -221,7 +226,12 @@ class ArcadeFeedbackManager(context: Context) {
             runCatching {
                 if (!v.hasVibrator()) return@runCatching
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    v.vibrate(VibrationEffect.createOneShot(durationMs, amplitude.coerceIn(1, 255)))
+                    val safeAmplitude = if (v.hasAmplitudeControl()) {
+                        amplitude.coerceIn(1, 255)
+                    } else {
+                        VibrationEffect.DEFAULT_AMPLITUDE
+                    }
+                    v.vibrate(VibrationEffect.createOneShot(durationMs, safeAmplitude))
                 } else {
                     @Suppress("DEPRECATION")
                     v.vibrate(durationMs)
@@ -237,7 +247,12 @@ class ArcadeFeedbackManager(context: Context) {
             runCatching {
                 if (!v.hasVibrator()) return@runCatching
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    v.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1))
+                    val effect = if (v.hasAmplitudeControl()) {
+                        VibrationEffect.createWaveform(timings, amplitudes, -1)
+                    } else {
+                        VibrationEffect.createWaveform(timings, -1)
+                    }
+                    v.vibrate(effect)
                 } else {
                     @Suppress("DEPRECATION")
                     v.vibrate(timings, -1)
@@ -310,18 +325,25 @@ class ArcadeFeedbackManager(context: Context) {
             pcmBytes.putShort(sample)
         }
 
-        FileOutputStream(file).use { out ->
+        val tmpFile = File(file.parentFile, "${file.name}.tmp")
+        FileOutputStream(tmpFile).use { out ->
             out.write(header.array())
             out.write(pcmBytes.array())
+        }
+        if (!tmpFile.renameTo(file)) {
+            tmpFile.copyTo(file, overwrite = true)
+            tmpFile.delete()
         }
     }
 
     fun release() {
-        isReleased = true
-        scope.cancel()
-        runCatching {
-            soundPool?.release()
+        synchronized(poolLock) {
+            isReleased = true
+            runCatching {
+                soundPool?.release()
+            }
         }
+        scope.cancel()
     }
 
     companion object {
