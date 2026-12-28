@@ -4,6 +4,24 @@ All notable changes to **Serpentis** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] - 2026-12-28
+
+Bugfix and smoothness release addressing **No Power-Ups** enforcement, tick-loop timing jitter, **Zen Hyperspace** / **Portal** wrap transitions, and **Records** tab-switching performance.
+
+### Added
+- **Live Speed Readout**: The fixed-height Arena HUD ambient strip now displays real-time cells/sec speed (e.g. `1.35× • 17.9/s • 20×20`) so players can directly see speed scaling (and `CHRONO_SHARD` slow-mo) during gameplay.
+- **Paused & Saved Rule-Change Notice**: Added `GameState.matchesSettings()` so the Pause overlay displays *"New Customize settings ready — tap Start New Run to apply them."* (relabeling Restart to **Start New Run**) and the Home saved-run banner displays locked run rules and flags when they differ from current Customize settings.
+- **Regression Tests**: Added tests verifying all 4 difficulty speed curves are strictly non-increasing (`len 3..80`), flat speed when scaling is off, `CHRONO_SHARD` expiry restoration, zero special orbs in `CLASSIC_NONE` (including injected orbs and save restore), poison/apple cap sanitization on restore, and `GameState.matchesSettings()`.
+
+### Changed
+- **Instant Records Tab Switching**: Switched `runsByScore`, `filteredRunCount`, and `achievements` flows to `SharingStarted.Eagerly`, cached `SimpleDateFormat` on the main thread by locale, precomputed `ACHIEVEMENT_ROWS`, `MODE_TITLES`, and `DIFFICULTY_TITLES`, combined achievement map/unlocked count into one `remember` pass, replaced `FlowRow` in `RunRecordItemCard` with a single-pass `Row` + ellipsis, switched `AchievementCard` to native `Surface(border = ...)`, and annotated Room entities and `AchievementDef` with `@Immutable`.
+- **Engine Tick Allocations**: Lazy-allocated `recentBursts` `ArrayList`, added zero-alloc pre-check loops before `CLASSIC_NONE` and `remainingFoods` filtering while preserving immutable state snapshots.
+
+### Fixed
+- **Strict "No Power-Ups" (`CLASSIC_NONE`) Mode**: Added `FoodType.isSpecialOrb` (`!= CYBER_APPLE && !isHazard`) and updated `CLASSIC_NONE` so zero special orbs (neither **Golden Cores** nor utility power-ups) ever spawn, defensively stripping stray special orbs in `stepTick`, `resizeBoardPreservingState`, and `restoreSavedGame`, and enforcing `poisonMode.skullCount` and `foodCountMode.appleCount` caps.
+- **Fast-Tick Loop Jitter (Hyper / Overclocked)**: Truncated `delay(waitMs)` and anchored `tickStartNanos` to the scheduled deadline inside `startGameLoop()` (re-anchoring only when stalled > 1 full tick behind) so interpolation matches true cell-to-cell cadence without snapping or slowing down.
+- **Zen Hyperspace Wall-Wrap & Portal Warp Visual Lag**: Replaced instant single-frame wrap/portal snaps in `SnakeBoardCanvas` with zero-allocation smooth edge-wrap glide (outgoing + incoming clipped copies with bridging joints, head eyes, and glow) and two-phase portal shrink/emerge animation (`0.0 → 0.5` entry, `0.5 → 1.0` exit).
+
 ## [0.3.0] - 2026-12-28
 
 Major scoring overhaul, Home Customize popup, AMOLED pure black themes, low-end performance optimizations, and full production-readiness audit.
