@@ -142,6 +142,8 @@ fun HomeScreen(
                 if (savedGame != null) {
                     SavedRunCard(
                         savedGame = savedGame,
+                        currentSettings = settings,
+                        previewGridDimensions = previewGridDimensions,
                         onResume = onResumeSavedGame,
                         onDiscard = { showDiscardSavedDialog = true }
                     )
@@ -1092,6 +1094,8 @@ private fun HeroBannerCard(
 @Composable
 private fun SavedRunCard(
     savedGame: SavedGameEntity,
+    currentSettings: GameSettings,
+    previewGridDimensions: Pair<Int, Int>,
     onResume: () -> Unit,
     onDiscard: () -> Unit
 ) {
@@ -1161,6 +1165,32 @@ private fun SavedRunCard(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Medium
+                )
+                val savedRulesDiffer = remember(savedGame, currentSettings, previewGridDimensions) {
+                    modeEnum != currentSettings.gameMode ||
+                        (modeEnum == GameMode.LABYRINTH && layoutEnum != currentSettings.labyrinthLayout) ||
+                        diffEnum != currentSettings.difficulty ||
+                        savedGame.dynamicSpeedScaling != currentSettings.dynamicSpeedScaling ||
+                        poisonEnum != currentSettings.poisonMode ||
+                        powerUpsEnum != currentSettings.powerUpsMode ||
+                        foodCountEnum != currentSettings.foodCountMode ||
+                        savedGame.boardWidth != previewGridDimensions.first ||
+                        savedGame.boardHeight != previewGridDimensions.second
+                }
+                val ruleSummary = buildList {
+                    add("${savedGame.boardWidth}×${savedGame.boardHeight}")
+                    add("Power-Ups: ${powerUpsEnum.shortLabel}")
+                    if (poisonEnum != PoisonMode.OFF) add("☠ ${poisonEnum.shortLabel}")
+                    if (foodCountEnum != FoodCountMode.ONE) add(foodCountEnum.title)
+                }.joinToString(" • ")
+                Text(
+                    text = if (savedRulesDiffer) {
+                        "Locked: $ruleSummary (Launch Arena uses new rules)"
+                    } else {
+                        "Locked: $ruleSummary"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             Row(

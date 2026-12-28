@@ -150,6 +150,7 @@ fun ArenaScreen(
                 remainingBlitzMillis = gameState.remainingBlitzMillis,
                 boardWidth = gameState.boardWidth,
                 boardHeight = gameState.boardHeight,
+                currentTickIntervalMs = gameState.currentTickIntervalMs,
                 activeBuffs = gameState.activeBuffs,
                 poisonCount = gameState.poisonMode.skullCount,
                 onTogglePause = onTogglePause,
@@ -298,8 +299,12 @@ fun ArenaScreen(
                     enter = fadeIn(),
                     exit = fadeOut()
                 ) {
+                    val settingsChangedSinceStart = remember(gameState, settings) {
+                        !gameState.matchesSettings(settings)
+                    }
                     PausedOverlayCard(
                         gameState = gameState,
+                        settingsChangedSinceStart = settingsChangedSinceStart,
                         onResume = onStartOrResume,
                         onRestart = onRestartGame,
                         onSaveAndExit = onExitToHome,
@@ -395,6 +400,7 @@ private fun ArenaHudHeader(
     remainingBlitzMillis: Long,
     boardWidth: Int,
     boardHeight: Int,
+    currentTickIntervalMs: Long,
     activeBuffs: List<ActiveBuff>,
     poisonCount: Int,
     onTogglePause: () -> Unit,
@@ -609,8 +615,9 @@ private fun ArenaHudHeader(
                                 )
                             }
                         } else {
+                            val cellsPerSec = 1000f / currentTickIntervalMs.coerceAtLeast(1L).toFloat()
                             Text(
-                                text = "${ScoreMultiplierBreakdown.formatMultiplier(scoreMultiplier)} • ${boardWidth}×${boardHeight}",
+                                text = "${ScoreMultiplierBreakdown.formatMultiplier(scoreMultiplier)} • ${"%.1f".format(cellsPerSec)}/s • ${boardWidth}×${boardHeight}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
                                 fontWeight = FontWeight.Bold,
@@ -822,6 +829,7 @@ private fun ReadyLaunchOverlay(
 @Composable
 private fun PausedOverlayCard(
     gameState: GameState,
+    settingsChangedSinceStart: Boolean,
     onResume: () -> Unit,
     onRestart: () -> Unit,
     onSaveAndExit: () -> Unit,
@@ -868,6 +876,22 @@ private fun PausedOverlayCard(
                 textAlign = TextAlign.Center
             )
 
+            if (settingsChangedSinceStart) {
+                Surface(
+                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "New Customize settings ready — tap Start New Run to apply them.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
+
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surfaceVariant,
@@ -909,7 +933,7 @@ private fun PausedOverlayCard(
             ) {
                 Icon(imageVector = Icons.Filled.Refresh, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Restart Run")
+                Text(if (settingsChangedSinceStart) "Start New Run" else "Restart Run")
             }
 
             OutlinedButton(

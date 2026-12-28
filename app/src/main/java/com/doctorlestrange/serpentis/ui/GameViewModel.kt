@@ -250,11 +250,11 @@ class GameViewModel(
         resetTickClock(updatedSettings.difficulty.baseTickMs)
     }
 
-    private fun resetTickClock(intervalMs: Long) {
+    private fun resetTickClock(intervalMs: Long, startNanos: Long = System.nanoTime()) {
         tickSequence++
         _tickClock.value = TickClock(
             tickId = tickSequence,
-            tickStartNanos = System.nanoTime(),
+            tickStartNanos = startNanos,
             tickIntervalNanos = intervalMs.coerceAtLeast(40L) * 1_000_000L
         )
     }
@@ -405,7 +405,7 @@ class GameViewModel(
         }
     }
 
-    fun stepOneTick() {
+    fun stepOneTick(tickStartNanos: Long = System.nanoTime()) {
         val current = _gameState.value
         if (current.status != GameStatus.RUNNING) return
 
@@ -420,7 +420,7 @@ class GameViewModel(
         } else {
             result.state.copy(queuedDirections = emptyList())
         }
-        resetTickClock(result.state.currentTickIntervalMs)
+        resetTickClock(result.state.currentTickIntervalMs, startNanos = tickStartNanos)
 
         val sfx = currentSettings.soundEnabled
         val haptics = currentSettings.hapticsEnabled
@@ -459,15 +459,16 @@ class GameViewModel(
     private fun startGameLoop() {
         gameLoopJob?.cancel()
         val initialIntervalMs = _gameState.value.currentTickIntervalMs.coerceAtLeast(40L)
-        resetTickClock(initialIntervalMs)
+        val startNanos = System.nanoTime()
+        var nextDeadlineNanos = startNanos + (initialIntervalMs * 1_000_000L)
+        resetTickClock(initialIntervalMs, startNanos = startNanos)
 
         gameLoopJob = viewModelScope.launch {
-            var nextDeadlineNanos = System.nanoTime() + (initialIntervalMs * 1_000_000L)
             while (isActive && _gameState.value.status == GameStatus.RUNNING) {
                 val nowNanos = System.nanoTime()
                 val waitNanos = nextDeadlineNanos - nowNanos
                 if (waitNanos > 0L) {
-                    val waitMs = (waitNanos + 500_000L) / 1_000_000L
+                    val waitMs = waitNanos / 1_000_000L
                     if (waitMs > 0L) {
                         delay(waitMs)
                     }
@@ -475,16 +476,20 @@ class GameViewModel(
 
                 if (!isActive || _gameState.value.status != GameStatus.RUNNING) break
 
-                stepOneTick()
+                val wakeNanos = System.nanoTime()
+                val currentIntervalNanos = _gameState.value.currentTickIntervalMs.coerceAtLeast(40L) * 1_000_000L
+                // Align interpolation anchor with the scheduled deadline on minor jitter so cells/sec stay true;
+                // only re-anchor to wakeNanos if stalled >1 full tick behind (avoids burst catch-up crashes).
+                val tickAnchorNanos = if (wakeNanos - nextDeadlineNanos > currentIntervalNanos) {
+                    wakeNanos
+                } else {
+                    nextDeadlineNanos
+                }
+
+                stepOneTick(tickStartNanos = tickAnchorNanos)
 
                 val updatedIntervalNanos = _gameState.value.currentTickIntervalMs.coerceAtLeast(40L) * 1_000_000L
-                val afterTickNanos = System.nanoTime()
-                // Drift-compensated deadline; reset if significantly behind (e.g. paused/backgrounded)
-                nextDeadlineNanos = if (afterTickNanos - nextDeadlineNanos > updatedIntervalNanos) {
-                    afterTickNanos + updatedIntervalNanos
-                } else {
-                    nextDeadlineNanos + updatedIntervalNanos
-                }
+                nextDeadlineNanos = tickAnchorNanos + updatedIntervalNanos
             }
         }
     }
