@@ -27,7 +27,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ColorLens
-import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.Card
@@ -55,7 +54,6 @@ import androidx.compose.ui.unit.dp
 import com.doctorlestrange.serpentis.model.AppAccent
 import com.doctorlestrange.serpentis.model.AppThemeMode
 import com.doctorlestrange.serpentis.model.ArenaTheme
-import com.doctorlestrange.serpentis.model.BoardSize
 import com.doctorlestrange.serpentis.model.GameSettings
 import com.doctorlestrange.serpentis.model.SnakeSkin
 import com.doctorlestrange.serpentis.ui.theme.AmoledBlack
@@ -75,8 +73,6 @@ fun WorkshopScreen(
     onSetUseDynamicColors: (Boolean) -> Unit,
     onSelectSkin: (SnakeSkin) -> Unit,
     onSelectArenaTheme: (ArenaTheme) -> Unit,
-    onSelectBoardSize: (BoardSize) -> Unit,
-    onSetFullAreaGrid: (Boolean) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -332,107 +328,11 @@ fun WorkshopScreen(
                 }
             }
 
-            // 5. Grid Dimensions Section
-            SectionHeader(
-                icon = Icons.Filled.GridOn,
-                title = "ARENA GRID DIMENSIONS",
-                subtitle = "Adjust tactical board capacity"
+            Text(
+                text = "Looking for play area, board size, or gameplay difficulty options? Open Arcade → Customize.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                BoardSize.entries.forEach { size ->
-                    val selected = settings.boardSize == size
-                    Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .border(
-                                width = if (selected) 2.dp else 1.dp,
-                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                                shape = RoundedCornerShape(14.dp)
-                            )
-                            .clickable { onSelectBoardSize(size) }
-                            .testTag("board_size_${size.name.lowercase()}"),
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant
-                        },
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = "${size.columns}×${size.rows}",
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = size.title,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .border(
-                        width = if (settings.fullAreaGrid) 2.dp else 1.dp,
-                        color = if (settings.fullAreaGrid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                        shape = RoundedCornerShape(16.dp)
-                    )
-                    .clickable { onSetFullAreaGrid(!settings.fullAreaGrid) }
-                    .testTag("workshop_full_area_toggle"),
-                color = if (settings.fullAreaGrid) {
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant
-                },
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Use Full Available Play Area",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "Expand the play grid to fill the entire space between the header and bottom bar",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (settings.fullAreaGrid) {
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Icon(
-                            imageVector = Icons.Filled.CheckCircle,
-                            contentDescription = "Full-Area Grid Enabled",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
-            }
 
             Spacer(modifier = Modifier.height(12.dp))
         }

@@ -61,6 +61,7 @@ import com.doctorlestrange.serpentis.model.AchievementCatalog
 import com.doctorlestrange.serpentis.model.AchievementDef
 import com.doctorlestrange.serpentis.model.Difficulty
 import com.doctorlestrange.serpentis.model.GameMode
+import com.doctorlestrange.serpentis.model.ScoreMultiplierBreakdown
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -561,6 +562,18 @@ private fun RunRecordItemCard(
                             text = difficultyLabel,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Text(
+                            text = ScoreMultiplierBreakdown.formatMultiplier(record.scoreMultiplier),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }

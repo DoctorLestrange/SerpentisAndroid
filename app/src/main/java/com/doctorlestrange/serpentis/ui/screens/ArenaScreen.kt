@@ -28,8 +28,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -76,6 +74,8 @@ import com.doctorlestrange.serpentis.model.Direction
 import com.doctorlestrange.serpentis.model.GameSettings
 import com.doctorlestrange.serpentis.model.GameState
 import com.doctorlestrange.serpentis.model.GameStatus
+import com.doctorlestrange.serpentis.model.ScoreMultiplierBreakdown
+import com.doctorlestrange.serpentis.model.ScoreMultiplierCalculator
 import com.doctorlestrange.serpentis.ui.TickClock
 import com.doctorlestrange.serpentis.ui.components.GameControlsBar
 import com.doctorlestrange.serpentis.ui.components.SnakeBoardCanvas
@@ -91,7 +91,6 @@ fun ArenaScreen(
     onStartOrResume: () -> Unit,
     onTogglePause: () -> Unit,
     onRestartGame: () -> Unit,
-    onToggleFullAreaGrid: () -> Unit,
     onPlayAreaSizeChanged: (Int, Int) -> Unit,
     onDiscardAndExit: () -> Unit,
     onExitToHome: () -> Unit,
@@ -115,12 +114,13 @@ fun ArenaScreen(
     val currentOnDirectionInput by rememberUpdatedState(onDirectionInput)
     val currentOnStartOrResume by rememberUpdatedState(onStartOrResume)
 
+    val isCompactPadding = gameState.boardWidth != gameState.boardHeight || settings.fullAreaGrid
     Column(
         modifier = modifier
             .fillMaxSize()
             .padding(
-                horizontal = if (settings.fullAreaGrid) 4.dp else 12.dp,
-                vertical = if (settings.fullAreaGrid) 4.dp else 8.dp
+                horizontal = if (isCompactPadding) 4.dp else 12.dp,
+                vertical = if (isCompactPadding) 4.dp else 8.dp
             ),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -144,14 +144,13 @@ fun ArenaScreen(
                 isRunning = gameState.status == GameStatus.RUNNING,
                 modeTitle = gameState.mode.title,
                 difficultyTitle = gameState.difficulty.title,
+                scoreMultiplier = gameState.scoreMultiplier,
                 isTimedBlitz = gameState.mode.isTimedBlitz,
                 remainingBlitzMillis = gameState.remainingBlitzMillis,
                 boardWidth = gameState.boardWidth,
                 boardHeight = gameState.boardHeight,
                 activeBuffs = gameState.activeBuffs,
-                fullAreaGrid = settings.fullAreaGrid,
-                poisonEnabled = settings.poisonEnabled,
-                onToggleFullAreaGrid = onToggleFullAreaGrid,
+                poisonCount = gameState.poisonMode.skullCount,
                 onTogglePause = onTogglePause,
                 onRestart = onRestartGame
             )
@@ -285,8 +284,9 @@ fun ArenaScreen(
                     ReadyLaunchOverlay(
                         modeTitle = gameState.mode.title,
                         difficultyTitle = gameState.difficulty.title,
+                        scoreMultiplier = gameState.scoreMultiplier,
                         controlScheme = settings.controlScheme,
-                        poisonEnabled = settings.poisonEnabled,
+                        poisonCount = gameState.poisonMode.skullCount,
                         onLaunch = onStartOrResume
                     )
                 }
@@ -389,14 +389,13 @@ private fun ArenaHudHeader(
     isRunning: Boolean,
     modeTitle: String,
     difficultyTitle: String,
+    scoreMultiplier: Float,
     isTimedBlitz: Boolean,
     remainingBlitzMillis: Long,
     boardWidth: Int,
     boardHeight: Int,
     activeBuffs: List<ActiveBuff>,
-    fullAreaGrid: Boolean,
-    poisonEnabled: Boolean,
-    onToggleFullAreaGrid: () -> Unit,
+    poisonCount: Int,
     onTogglePause: () -> Unit,
     onRestart: () -> Unit
 ) {
@@ -500,17 +499,6 @@ private fun ArenaHudHeader(
                     }
 
                     IconButton(
-                        onClick = onToggleFullAreaGrid,
-                        modifier = Modifier.testTag("hud_full_area_button")
-                    ) {
-                        Icon(
-                            imageVector = if (fullAreaGrid) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
-                            contentDescription = stringResource(R.string.toggle_full_area_grid),
-                            tint = if (fullAreaGrid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    IconButton(
                         onClick = onTogglePause,
                         modifier = Modifier.testTag("hud_pause_button")
                     ) {
@@ -584,13 +572,18 @@ private fun ArenaHudHeader(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        val poisonBadge = if (poisonEnabled) " • ☠ POISON" else ""
+                        val poisonBadge = when {
+                            poisonCount <= 0 -> ""
+                            poisonCount == 1 -> " • ☠"
+                            else -> " • ☠×$poisonCount"
+                        }
                         Text(
                             text = "${modeTitle.uppercase()} • ${difficultyTitle.uppercase()}$poisonBadge",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                         if (comboCount > 1) {
                             Row(
@@ -616,9 +609,10 @@ private fun ArenaHudHeader(
                             }
                         } else {
                             Text(
-                                text = "${boardWidth}×${boardHeight} GRID",
+                                text = "${ScoreMultiplierBreakdown.formatMultiplier(scoreMultiplier)} • ${boardWidth}×${boardHeight}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
+                                fontWeight = FontWeight.Bold,
                                 maxLines = 1
                             )
                         }
@@ -728,8 +722,9 @@ private fun CompactBuffChip(
 private fun ReadyLaunchOverlay(
     modeTitle: String,
     difficultyTitle: String,
+    scoreMultiplier: Float,
     controlScheme: ControlScheme,
-    poisonEnabled: Boolean,
+    poisonCount: Int,
     onLaunch: () -> Unit
 ) {
     val controlHint = when (controlScheme) {
@@ -738,6 +733,8 @@ private fun ReadyLaunchOverlay(
         ControlScheme.RELATIVE_STEER -> "Tap, swipe, or use Turn Left/Right"
         ControlScheme.SWIPE_ONLY -> "Tap or swipe anywhere to start"
     }
+    val rating = ScoreMultiplierCalculator.ratingForMultiplier(scoreMultiplier)
+    val ratingColor = calibratedRatingColor(rating.color)
 
     Card(
         modifier = Modifier
@@ -773,13 +770,25 @@ private fun ReadyLaunchOverlay(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
-                if (poisonEnabled) {
+                Surface(
+                    color = ratingColor.copy(alpha = 0.16f),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(
+                        text = "${ScoreMultiplierBreakdown.formatMultiplier(scoreMultiplier)} ${rating.title.uppercase()}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ratingColor,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+                if (poisonCount > 0) {
                     Surface(
                         color = MaterialTheme.colorScheme.errorContainer,
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Text(
-                            text = "☠ POISON ON",
+                            text = if (poisonCount == 1) "☠" else "☠×$poisonCount",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -850,10 +859,12 @@ private fun PausedOverlayCard(
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.secondary
             )
+            val summaryRating = ScoreMultiplierCalculator.ratingForMultiplier(gameState.scoreMultiplier)
             Text(
-                text = "${gameState.mode.title} • ${gameState.difficulty.title}",
+                text = "${gameState.mode.title} • ${gameState.difficulty.title} • ${ScoreMultiplierBreakdown.formatMultiplier(gameState.scoreMultiplier)} ${summaryRating.title}",
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
             )
 
             Surface(
@@ -1022,10 +1033,12 @@ private fun RunSummaryOverlayCard(
                 }
             }
 
+            val summaryRating = ScoreMultiplierCalculator.ratingForMultiplier(gameState.scoreMultiplier)
             Text(
-                text = "${gameState.mode.title} • ${gameState.difficulty.title}",
+                text = "${gameState.mode.title} • ${gameState.difficulty.title} • ${ScoreMultiplierBreakdown.formatMultiplier(gameState.scoreMultiplier)} ${summaryRating.title}",
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
             )
 
             Text(

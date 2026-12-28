@@ -34,12 +34,46 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `navigate across arcade tabs and launch arena`() {
-        // Scroll to and verify Home screen poison toggle & launch button are displayed
-        composeTestRule.onNodeWithTag("home_poison_toggle")
+    fun `navigate across arcade tabs, customize difficulty popup, and launch arena`() {
+        // Open Home Customize popup and toggle difficulty modifiers
+        composeTestRule.onNodeWithTag("home_customize_button")
             .performScrollTo()
             .assertIsDisplayed()
             .performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("customize_difficulty_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("customize_total_multiplier").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("poison_mode_triple")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeTestRule.onNodeWithTag("powerups_mode_classic_none")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeTestRule.onNodeWithTag("food_count_two")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeTestRule.onNodeWithTag("board_size_compact")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeTestRule.onNodeWithTag("toggle_full_area_grid")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeTestRule.onNodeWithTag("toggle_dynamic_speed")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+
+        // Reset back to 1.00x baseline and close popup
+        composeTestRule.onNodeWithTag("customize_reset_button").performClick()
+        composeTestRule.onNodeWithTag("customize_done_button").performClick()
+        composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("launch_arena_button")
             .performScrollTo()
@@ -52,28 +86,17 @@ class ExampleRobolectricTest {
             .assertIsDisplayed()
             .performClick()
 
-        // Navigate to Settings tab and toggle Full-Area Play Grid & Poison Hazard
+        // Navigate to Settings tab and change control layout (difficulty toggles live in Home Customize popup)
         composeTestRule.onNodeWithTag("nav_tab_settings").performClick()
-        composeTestRule.onNodeWithTag("toggle_full_area_grid")
-            .performScrollTo()
-            .assertIsDisplayed()
-            .performClick()
-
-        composeTestRule.onNodeWithTag("toggle_poison_hazard")
-            .performScrollTo()
-            .assertIsDisplayed()
-            .performClick()
-
         composeTestRule.onNodeWithTag("control_scheme_split_buttons")
             .performScrollTo()
             .assertIsDisplayed()
             .performClick()
 
-        // Navigate to Arena tab and verify board canvas and HUD full-area button are displayed
+        // Navigate to Arena tab and verify board canvas and swipe region are displayed
         composeTestRule.onNodeWithTag("nav_tab_arena").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("snake_board_canvas").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("hud_full_area_button").assertIsDisplayed().performClick()
         composeTestRule.onNodeWithTag("arena_swipe_region").assertIsDisplayed()
     }
 

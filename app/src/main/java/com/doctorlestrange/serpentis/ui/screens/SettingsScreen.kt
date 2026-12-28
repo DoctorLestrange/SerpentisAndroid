@@ -78,11 +78,8 @@ fun SettingsScreen(
     onSetUseDynamicColors: (Boolean) -> Unit,
     onSelectControlScheme: (ControlScheme) -> Unit,
     onSetSwipeSensitivity: (Float) -> Unit,
-    onSetDynamicSpeedScaling: (Boolean) -> Unit,
     onSetSmoothMovement: (Boolean) -> Unit,
     onSetShowGridLines: (Boolean) -> Unit,
-    onSetFullAreaGrid: (Boolean) -> Unit,
-    onSetPoisonEnabled: (Boolean) -> Unit,
     onSetSoundEnabled: (Boolean) -> Unit,
     onSetHapticsEnabled: (Boolean) -> Unit,
     onTestFeedback: () -> Unit,
@@ -326,11 +323,17 @@ fun SettingsScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "ENGINE & DISPLAY CALIBRATION",
+                            text = "DISPLAY & INPUT CALIBRATION",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
                     }
+
+                    Text(
+                        text = "Difficulty rules (speed scaling, poison, food, power-ups, play area) live in Arcade → Customize.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
 
                     // Swipe threshold slider
                     Column {
@@ -362,30 +365,6 @@ fun SettingsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-
-                    SettingsToggleRow(
-                        title = "Full-Area Play Grid",
-                        subtitle = "Use all available space between the header and bottom bar for the play grid",
-                        checked = settings.fullAreaGrid,
-                        testTag = "toggle_full_area_grid",
-                        onCheckedChange = onSetFullAreaGrid
-                    )
-
-                    SettingsToggleRow(
-                        title = "Poison Skull Hazards (☠)",
-                        subtitle = "Spawns a periodic fatal skull away from the serpent head (Default ON in Hyper & Overclocked)",
-                        checked = settings.poisonEnabled,
-                        testTag = "toggle_poison_hazard",
-                        onCheckedChange = onSetPoisonEnabled
-                    )
-
-                    SettingsToggleRow(
-                        title = "Dynamic Speed Scaling",
-                        subtitle = "Gradually accelerate tick rate as your serpent grows longer",
-                        checked = settings.dynamicSpeedScaling,
-                        testTag = "toggle_dynamic_speed",
-                        onCheckedChange = onSetDynamicSpeedScaling
-                    )
 
                     SettingsToggleRow(
                         title = "Smooth Native-Hz Interpolation",

@@ -158,6 +158,7 @@ fun SerpentisApp(
 ) {
     val currentDestination by viewModel.currentDestination.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val previewGridDimensions by viewModel.previewGridDimensions.collectAsStateWithLifecycle()
     val careerStats by viewModel.careerStats.collectAsStateWithLifecycle()
     val savedGame by viewModel.savedGame.collectAsStateWithLifecycle()
 
@@ -290,14 +291,19 @@ fun SerpentisApp(
                     when (currentDestination) {
                         AppDestination.HOME -> HomeScreen(
                             settings = settings,
+                            previewGridDimensions = previewGridDimensions,
                             careerStats = careerStats,
                             savedGame = savedGame,
                             onSelectMode = viewModel::setGameMode,
                             onSelectDifficulty = viewModel::setDifficulty,
                             onSelectLabyrinthLayout = viewModel::setLabyrinthLayout,
-                            onSelectControlScheme = viewModel::setControlScheme,
+                            onSelectBoardSize = viewModel::setBoardSize,
                             onSetFullAreaGrid = viewModel::setFullAreaGrid,
-                            onSetPoisonEnabled = viewModel::setPoisonEnabled,
+                            onSetDynamicSpeedScaling = viewModel::setDynamicSpeedScaling,
+                            onSetPoisonMode = viewModel::setPoisonMode,
+                            onSetPowerUpsMode = viewModel::setPowerUpsMode,
+                            onSetFoodCountMode = viewModel::setFoodCountMode,
+                            onResetDifficultyDefaults = viewModel::resetDifficultySettings,
                             onLaunchArena = { viewModel.launchNewRun(autoStart = false) },
                             onResumeSavedGame = { viewModel.resumeFromSavedEntity() },
                             onDiscardSavedGame = viewModel::discardSavedGame
@@ -313,8 +319,6 @@ fun SerpentisApp(
                             onSetUseDynamicColors = viewModel::setUseDynamicColors,
                             onSelectSkin = viewModel::setSnakeSkin,
                             onSelectArenaTheme = viewModel::setArenaTheme,
-                            onSelectBoardSize = viewModel::setBoardSize,
-                            onSetFullAreaGrid = viewModel::setFullAreaGrid,
                             onBack = { viewModel.navigateTo(AppDestination.HOME) }
                         )
                         AppDestination.RECORDS -> RecordsRoute(
@@ -328,11 +332,8 @@ fun SerpentisApp(
                             onSetUseDynamicColors = viewModel::setUseDynamicColors,
                             onSelectControlScheme = viewModel::setControlScheme,
                             onSetSwipeSensitivity = viewModel::setSwipeSensitivity,
-                            onSetDynamicSpeedScaling = viewModel::setDynamicSpeedScaling,
                             onSetSmoothMovement = viewModel::setSmoothMovement,
                             onSetShowGridLines = viewModel::setShowGridLines,
-                            onSetFullAreaGrid = viewModel::setFullAreaGrid,
-                            onSetPoisonEnabled = viewModel::setPoisonEnabled,
                             onSetSoundEnabled = viewModel::setSoundEnabled,
                             onSetHapticsEnabled = viewModel::setHapticsEnabled,
                             onTestFeedback = viewModel::testAudioAndHaptics,
@@ -367,7 +368,6 @@ private fun ArenaRoute(
             viewModel.prepareFreshArena(clearExistingSave = true)
             viewModel.startOrResumeGame()
         },
-        onToggleFullAreaGrid = viewModel::toggleFullAreaGrid,
         onPlayAreaSizeChanged = viewModel::onPlayAreaSizeChanged,
         onDiscardAndExit = viewModel::discardCurrentAndExitToHome,
         onExitToHome = { viewModel.navigateTo(AppDestination.HOME) }

@@ -19,12 +19,15 @@ import com.doctorlestrange.serpentis.model.BoardSize
 import com.doctorlestrange.serpentis.model.ControlScheme
 import com.doctorlestrange.serpentis.model.Difficulty
 import com.doctorlestrange.serpentis.model.Direction
+import com.doctorlestrange.serpentis.model.FoodCountMode
 import com.doctorlestrange.serpentis.model.FoodType
 import com.doctorlestrange.serpentis.model.GameMode
 import com.doctorlestrange.serpentis.model.GameSettings
 import com.doctorlestrange.serpentis.model.GameState
 import com.doctorlestrange.serpentis.model.GameStatus
 import com.doctorlestrange.serpentis.model.LabyrinthLayout
+import com.doctorlestrange.serpentis.model.PoisonMode
+import com.doctorlestrange.serpentis.model.PowerUpsMode
 import com.doctorlestrange.serpentis.model.SnakeSkin
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -95,6 +98,11 @@ class GameViewModel(
     private var lastMeasuredAreaWidthPx: Int = 0
     private var lastMeasuredAreaHeightPx: Int = 0
 
+    private val _previewGridDimensions = MutableStateFlow(
+        resolveTargetGridDimensions(repository.settingsFlow.value)
+    )
+    val previewGridDimensions: StateFlow<Pair<Int, Int>> = _previewGridDimensions.asStateFlow()
+
     private val _gameState = MutableStateFlow(
         createInitialGameForCurrentSettings(repository.settingsFlow.value, 0)
     )
@@ -155,6 +163,9 @@ class GameViewModel(
         lastMeasuredAreaWidthPx = widthPx
         lastMeasuredAreaHeightPx = heightPx
 
+        if (changed) {
+            _previewGridDimensions.value = resolveTargetGridDimensions(settings.value)
+        }
         if (changed && settings.value.fullAreaGrid) {
             val current = _gameState.value
             val isOrientationFlip = prevW > 0 && prevH > 0 && (widthPx > heightPx) != (prevW > prevH)
@@ -204,17 +215,12 @@ class GameViewModel(
         }
         val updatedSettings = repository.updateSettings { current ->
             val newDiff = difficultyOverride ?: current.difficulty
-            val newPoison = if (difficultyOverride != null && difficultyOverride != current.difficulty) {
-                difficultyOverride.defaultPoisonEnabled
-            } else {
-                current.poisonEnabled
-            }
             current.copy(
                 gameMode = modeOverride ?: current.gameMode,
-                difficulty = newDiff,
-                poisonEnabled = newPoison
+                difficulty = newDiff
             )
         }
+        _previewGridDimensions.value = resolveTargetGridDimensions(updatedSettings)
         val modeHighScore = careerStats.value.highScoreByMode[updatedSettings.gameMode] ?: 0
         pendingTurnQueue = emptyList()
         _gameState.value = createInitialGameForCurrentSettings(updatedSettings, modeHighScore)
@@ -304,22 +310,14 @@ class GameViewModel(
         val restored = repository.restoreSavedGame(target, highScore) ?: return
 
         val isNonSquare = restored.boardWidth != restored.boardHeight
-        val restoredHasPoison = restored.foods.any { it.type == FoodType.POISON_SKULL }
-        repository.updateSettings { current ->
-            current.copy(
-                gameMode = restored.mode,
-                difficulty = restored.difficulty,
-                boardSize = BoardSize.fromDimensions(restored.boardWidth, restored.boardHeight),
-                fullAreaGrid = isNonSquare || current.fullAreaGrid,
-                poisonEnabled = restoredHasPoison || current.poisonEnabled,
-                labyrinthLayout = restored.labyrinthLayout
-            )
-        }
-
+        // Keep user's Home preset intact; the resumed GameState carries its own locked rules & multiplier
         pendingTurnQueue = emptyList()
         _gameState.value = restored
         resetTickClock(restored.currentTickIntervalMs)
         _currentDestination.value = AppDestination.ARENA
+        if (isNonSquare) {
+            _previewGridDimensions.value = resolveTargetGridDimensions(settings.value)
+        }
     }
 
     fun discardSavedGame() {
@@ -471,86 +469,69 @@ class GameViewModel(
         _recordsLimit.value = (_recordsLimit.value + RECORDS_PAGE_SIZE).coerceAtMost(5_000)
     }
 
-    fun setGameMode(mode: GameMode) {
-        val updated = repository.updateSettings { it.copy(gameMode = mode) }
+    private fun refreshReadyArenaIfIdle(updated: GameSettings) {
+        _previewGridDimensions.value = resolveTargetGridDimensions(updated)
         if (_gameState.value.status == GameStatus.READY) {
-            val highScore = careerStats.value.highScoreByMode[mode] ?: 0
+            val highScore = careerStats.value.highScoreByMode[updated.gameMode] ?: 0
             _gameState.value = createInitialGameForCurrentSettings(updated, highScore)
         }
+    }
+
+    fun setGameMode(mode: GameMode) {
+        val updated = repository.updateSettings { it.copy(gameMode = mode) }
+        refreshReadyArenaIfIdle(updated)
     }
 
     fun setDifficulty(difficulty: Difficulty) {
-        val updated = repository.updateSettings {
-            it.copy(
-                difficulty = difficulty,
-                poisonEnabled = difficulty.defaultPoisonEnabled
-            )
-        }
-        if (_gameState.value.status == GameStatus.READY) {
-            val highScore = careerStats.value.highScoreByMode[updated.gameMode] ?: 0
-            _gameState.value = createInitialGameForCurrentSettings(updated, highScore)
-        }
+        val updated = repository.updateSettings { it.copy(difficulty = difficulty) }
+        refreshReadyArenaIfIdle(updated)
     }
 
-    fun setPoisonEnabled(enabled: Boolean) {
-        val updated = repository.updateSettings { it.copy(poisonEnabled = enabled) }
-        val current = _gameState.value
-        if (current.status == GameStatus.READY) {
-            val highScore = careerStats.value.highScoreByMode[updated.gameMode] ?: 0
-            _gameState.value = createInitialGameForCurrentSettings(updated, highScore)
-        } else if (!enabled) {
-            _gameState.value = current.copy(
-                foods = current.foods.filter { it.type != FoodType.POISON_SKULL }
-            )
-        } else if (current.foods.none { it.type == FoodType.POISON_SKULL }) {
-            val spawned = engine.spawnPoisonSkull(current)
-            if (spawned != null) {
-                _gameState.value = current.copy(foods = current.foods + spawned)
-            }
-        }
+    fun setPoisonMode(mode: PoisonMode) {
+        val updated = repository.updateSettings { it.copy(poisonMode = mode) }
+        refreshReadyArenaIfIdle(updated)
     }
 
-    fun togglePoisonEnabled() {
-        setPoisonEnabled(!settings.value.poisonEnabled)
+    fun setPowerUpsMode(mode: PowerUpsMode) {
+        val updated = repository.updateSettings { it.copy(powerUpsMode = mode) }
+        refreshReadyArenaIfIdle(updated)
+    }
+
+    fun setFoodCountMode(mode: FoodCountMode) {
+        val updated = repository.updateSettings { it.copy(foodCountMode = mode) }
+        refreshReadyArenaIfIdle(updated)
     }
 
     fun setBoardSize(size: BoardSize) {
         val updated = repository.updateSettings { it.copy(boardSize = size) }
-        val (targetW, targetH) = resolveTargetGridDimensions(updated)
-        if (_gameState.value.status == GameStatus.READY) {
-            val highScore = careerStats.value.highScoreByMode[updated.gameMode] ?: 0
-            _gameState.value = createInitialGameForCurrentSettings(updated, highScore)
-        } else {
-            _gameState.value = engine.resizeBoardPreservingState(
-                state = _gameState.value,
-                settings = updated,
-                newWidth = targetW,
-                newHeight = targetH
-            )
-        }
+        refreshReadyArenaIfIdle(updated)
     }
 
     fun setFullAreaGrid(enabled: Boolean) {
         val updated = repository.updateSettings { it.copy(fullAreaGrid = enabled) }
-        val (targetW, targetH) = resolveTargetGridDimensions(updated)
-        _gameState.value = engine.resizeBoardPreservingState(
-            state = _gameState.value,
-            settings = updated,
-            newWidth = targetW,
-            newHeight = targetH
-        )
-    }
-
-    fun toggleFullAreaGrid() {
-        setFullAreaGrid(!settings.value.fullAreaGrid)
+        refreshReadyArenaIfIdle(updated)
     }
 
     fun setLabyrinthLayout(layout: LabyrinthLayout) {
         val updated = repository.updateSettings { it.copy(labyrinthLayout = layout) }
-        if (_gameState.value.status == GameStatus.READY) {
-            val highScore = careerStats.value.highScoreByMode[updated.gameMode] ?: 0
-            _gameState.value = createInitialGameForCurrentSettings(updated, highScore)
+        refreshReadyArenaIfIdle(updated)
+    }
+
+    fun resetDifficultySettings() {
+        val updated = repository.updateSettings {
+            it.copy(
+                gameMode = GameMode.CLASSIC,
+                labyrinthLayout = LabyrinthLayout.CROSSHAIR_PILLARS,
+                difficulty = Difficulty.ARCADE,
+                boardSize = BoardSize.STANDARD,
+                fullAreaGrid = false,
+                dynamicSpeedScaling = true,
+                poisonMode = PoisonMode.OFF,
+                powerUpsMode = PowerUpsMode.STANDARD,
+                foodCountMode = FoodCountMode.ONE
+            )
         }
+        refreshReadyArenaIfIdle(updated)
     }
 
     fun setControlScheme(scheme: ControlScheme) {
@@ -594,7 +575,8 @@ class GameViewModel(
     }
 
     fun setDynamicSpeedScaling(enabled: Boolean) {
-        repository.updateSettings { it.copy(dynamicSpeedScaling = enabled) }
+        val updated = repository.updateSettings { it.copy(dynamicSpeedScaling = enabled) }
+        refreshReadyArenaIfIdle(updated)
     }
 
     fun setSoundEnabled(enabled: Boolean) {
@@ -630,18 +612,7 @@ class GameViewModel(
 
     fun resetSettingsToDefaults() {
         val defaults = repository.resetSettingsToDefaults()
-        val (targetW, targetH) = resolveTargetGridDimensions(defaults)
-        if (_gameState.value.status == GameStatus.READY) {
-            val highScore = careerStats.value.highScoreByMode[defaults.gameMode] ?: 0
-            _gameState.value = createInitialGameForCurrentSettings(defaults, highScore)
-        } else {
-            _gameState.value = engine.resizeBoardPreservingState(
-                state = _gameState.value,
-                settings = defaults,
-                newWidth = targetW,
-                newHeight = targetH
-            )
-        }
+        refreshReadyArenaIfIdle(defaults)
     }
 
     fun clearAllHistory() {
