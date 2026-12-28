@@ -239,22 +239,30 @@ class SnakeGameEngine(
             emptyList()
         }
 
+        val powerUpsAllowed = state.powerUpsMode != PowerUpsMode.CLASSIC_NONE
         val validFoods = state.foods.filter { f ->
             f.position.isInside(targetW, targetH) &&
                 f.position !in adjustedSnake &&
                 f.position !in obstacles &&
                 portals.none { it.entryA == f.position || it.entryB == f.position } &&
-                (f.type != FoodType.POISON_SKULL || (state.poisonMode != PoisonMode.OFF && f.position.manhattanTo(head) >= MIN_POISON_HEAD_MANHATTAN))
+                (f.type != FoodType.POISON_SKULL || (state.poisonMode != PoisonMode.OFF && f.position.manhattanTo(head) >= MIN_POISON_HEAD_MANHATTAN)) &&
+                (powerUpsAllowed || !f.type.isSpecialOrb)
         }.toMutableList()
 
-        // Enforce locked poison skull cap after resize
+        // Enforce locked poison skull and apple caps after resize
         var keptPoisons = 0
+        var keptApples = 0
         validFoods.removeAll { food ->
-            if (food.type == FoodType.POISON_SKULL) {
-                keptPoisons++
-                keptPoisons > state.poisonMode.skullCount
-            } else {
-                false
+            when (food.type) {
+                FoodType.POISON_SKULL -> {
+                    keptPoisons++
+                    keptPoisons > state.poisonMode.skullCount
+                }
+                FoodType.CYBER_APPLE -> {
+                    keptApples++
+                    keptApples > state.foodCountMode.appleCount
+                }
+                else -> false
             }
         }
 
@@ -471,13 +479,20 @@ class SnakeGameEngine(
             return EngineStepResult(ended, events)
         }
 
+        val powerUpsAllowed = state.powerUpsMode != PowerUpsMode.CLASSIC_NONE
+        val foodsForStep = if (powerUpsAllowed) {
+            state.foods
+        } else {
+            state.foods.filterNot { it.type.isSpecialOrb }
+        }
+
         // Apply Flux Magnet attraction (pulls non-poison orbs within 4 tiles 1 step closer to candidateHead)
         val magnetActiveNow = state.isMagnetActive ||
-            state.foods.any { it.position == candidateHead && it.type == FoodType.MAGNET_CORE }
+            foodsForStep.any { it.position == candidateHead && it.type == FoodType.MAGNET_CORE }
 
         val foodsAfterMagnet = if (magnetActiveNow) {
             pullFoodsTowardHead(
-                foods = state.foods,
+                foods = foodsForStep,
                 head = candidateHead,
                 snakeBody = currentSnake,
                 obstacles = state.obstacles,
@@ -486,7 +501,7 @@ class SnakeGameEngine(
                 boardHeight = state.boardHeight
             )
         } else {
-            state.foods
+            foodsForStep
         }
 
         val eatenFood = foodsAfterMagnet.firstOrNull {
@@ -574,11 +589,21 @@ class SnakeGameEngine(
         }
 
         val poisonAllowed = state.poisonMode != PoisonMode.OFF
+        var keptPoisons = 0
         val remainingFoods = foodsAfterMagnet
             .filter { food ->
+                val allowedByPoison = when {
+                    food.type != FoodType.POISON_SKULL -> true
+                    !poisonAllowed -> false
+                    else -> {
+                        keptPoisons++
+                        keptPoisons <= state.poisonMode.skullCount
+                    }
+                }
                 food.id != eatenFood?.id &&
                     (food.expiresAtTick == null || food.expiresAtTick > nextTick) &&
-                    (poisonAllowed || food.type != FoodType.POISON_SKULL)
+                    allowedByPoison &&
+                    (powerUpsAllowed || !food.type.isSpecialOrb)
             }
             .toMutableList()
 
@@ -709,15 +734,12 @@ class SnakeGameEngine(
             return EngineStepResult(victoryState, events)
         }
 
-        // Spawn bonus Golden Core (every 5 apples) or Power-Up according to locked powerUpsMode
-        val specialFoodsCount = remainingFoods.count {
-            it.type != FoodType.CYBER_APPLE && it.type != FoodType.POISON_SKULL
-        }
-        if (eatenFood?.type == FoodType.CYBER_APPLE) {
+        // Spawn bonus Golden Core (every 5 apples) or Power-Up strictly according to locked powerUpsMode.
+        // In CLASSIC_NONE ("No Power-Ups"), zero special orbs (including Golden Cores) ever spawn.
+        if (powerUpsAllowed && eatenFood?.type == FoodType.CYBER_APPLE) {
+            val specialFoodsCount = remainingFoods.count { it.type.isSpecialOrb }
             val hasGolden = remainingFoods.any { it.type == FoodType.GOLDEN_CORE }
-            if (newApplesEaten % 5 == 0 && !hasGolden &&
-                (specialFoodsCount < state.powerUpsMode.maxSpecialFoods || state.powerUpsMode == PowerUpsMode.CLASSIC_NONE)
-            ) {
+            if (newApplesEaten % 5 == 0 && !hasGolden && specialFoodsCount < state.powerUpsMode.maxSpecialFoods) {
                 val golden = spawnFoodOfType(
                     intermediateState.copy(foods = remainingFoods),
                     FoodType.GOLDEN_CORE
@@ -726,8 +748,7 @@ class SnakeGameEngine(
                     remainingFoods.add(golden)
                     events.add(GameEvent.BonusFoodSpawned)
                 }
-            } else if (state.powerUpsMode != PowerUpsMode.CLASSIC_NONE &&
-                specialFoodsCount < state.powerUpsMode.maxSpecialFoods &&
+            } else if (specialFoodsCount < state.powerUpsMode.maxSpecialFoods &&
                 ((state.powerUpsMode.applesPerGuaranteedSpawn > 0 &&
                     newApplesEaten % state.powerUpsMode.applesPerGuaranteedSpawn == 0) ||
                     random.nextFloat() < state.powerUpsMode.spawnChance)

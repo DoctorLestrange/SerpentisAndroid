@@ -252,6 +252,22 @@ class GameRepository(
             .getOrDefault(PowerUpsMode.STANDARD)
         val restoredFoodCountMode = runCatching { FoodCountMode.valueOf(saved.foodCountModeName) }
             .getOrDefault(FoodCountMode.ONE)
+        var restoredPoisons = 0
+        var restoredApples = 0
+        val sanitizedFoods = foods.filter { food ->
+            when {
+                restoredPowerUpsMode == PowerUpsMode.CLASSIC_NONE && food.type.isSpecialOrb -> false
+                food.type == FoodType.POISON_SKULL -> {
+                    restoredPoisons++
+                    restoredPoisons <= restoredPoisonMode.skullCount
+                }
+                food.type == FoodType.CYBER_APPLE -> {
+                    restoredApples++
+                    restoredApples <= restoredFoodCountMode.appleCount
+                }
+                else -> true
+            }
+        }
         val restoredMultiplier = ScoreMultiplierCalculator.calculate(
             mode = mode,
             labyrinthLayout = layout,
@@ -281,7 +297,7 @@ class GameRepository(
             queuedDirections = emptyList(),
             obstacles = obstacles,
             portals = portals,
-            foods = foods,
+            foods = sanitizedFoods,
             activeBuffs = buffs,
             recentBursts = emptyList(),
             lastPoisonPosition = lastPoisonPos,

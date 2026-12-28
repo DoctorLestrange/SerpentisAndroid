@@ -641,7 +641,10 @@ enum class FoodType(
         buffDurationTicks = 0,
         symbol = "☠",
         isHazard = true
-    )
+    );
+
+    val isSpecialOrb: Boolean
+        get() = this != CYBER_APPLE && !isHazard
 }
 
 @Immutable
@@ -730,7 +733,7 @@ enum class PowerUpsMode(
     CLASSIC_NONE(
         title = "No Power-Ups",
         shortLabel = "None",
-        description = "Pure skill: only Cyber Apples and Golden Cores spawn.",
+        description = "Pure skill: only Cyber Apples (and Poison Skulls if enabled) spawn. No bonus orbs or power-ups.",
         maxSpecialFoods = 0,
         spawnChance = 0f,
         applesPerGuaranteedSpawn = 0,
@@ -984,6 +987,21 @@ data class GameState(
 
     val snakeLength: Int
         get() = snake.size
+
+    fun matchesSettings(settings: GameSettings, targetGrid: Pair<Int, Int>? = null): Boolean {
+        if (mode != settings.gameMode) return false
+        if (mode == GameMode.LABYRINTH && labyrinthLayout != settings.labyrinthLayout) return false
+        if (difficulty != settings.difficulty) return false
+        if (dynamicSpeedScaling != settings.dynamicSpeedScaling) return false
+        if (poisonMode != settings.poisonMode) return false
+        if (powerUpsMode != settings.powerUpsMode) return false
+        if (foodCountMode != settings.foodCountMode) return false
+        return if (settings.fullAreaGrid) {
+            targetGrid == null || (boardWidth == targetGrid.first && boardHeight == targetGrid.second)
+        } else {
+            boardWidth == settings.boardSize.columns && boardHeight == settings.boardSize.rows
+        }
+    }
 }
 
 data class AchievementDef(
