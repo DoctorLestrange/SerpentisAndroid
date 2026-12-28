@@ -341,7 +341,11 @@ class SnakeGameEngine(
         var portalsUsedCount = state.portalsUsed
         var portalBonusPoints = 0
         var portalWarpBurst: ParticleBurst? = null
-        val newBursts = state.recentBursts.filter { nextTick - it.createdAtTick <= 6 }.toMutableList()
+        val newBursts = if (state.recentBursts.isEmpty()) {
+            mutableListOf()
+        } else {
+            state.recentBursts.filterTo(ArrayList(state.recentBursts.size)) { nextTick - it.createdAtTick <= 6 }
+        }
         for (portal in state.portals) {
             val matchedExit = when (candidateHead) {
                 portal.entryA -> portal.entryB
@@ -420,22 +424,21 @@ class SnakeGameEngine(
         val totalPendingGrowth = if (growthDelta < 0) 0 else state.pendingGrowth + growthDelta
         val willGrowThisStep = totalPendingGrowth > 0
 
-        val bodyToCheck = if (willGrowThisStep) {
-            currentSnake
-        } else {
-            currentSnake.dropLast(1)
-        }
-
-        if (!phaseGhostActive && candidateHead in bodyToCheck) {
-            val ended = state.copy(
-                direction = activeDirection,
-                queuedDirections = remainingQueue,
-                elapsedPlayMillis = newElapsedMillis,
-                status = GameStatus.GAME_OVER,
-                deathReason = DeathReason.SELF_COLLISION
-            )
-            events.add(GameEvent.GameEnded(GameStatus.GAME_OVER, DeathReason.SELF_COLLISION))
-            return EngineStepResult(ended, events)
+        if (!phaseGhostActive) {
+            val bodyCheckCount = if (willGrowThisStep) currentSnake.size else (currentSnake.size - 1).coerceAtLeast(0)
+            for (i in 0 until bodyCheckCount) {
+                if (currentSnake[i] == candidateHead) {
+                    val ended = state.copy(
+                        direction = activeDirection,
+                        queuedDirections = remainingQueue,
+                        elapsedPlayMillis = newElapsedMillis,
+                        status = GameStatus.GAME_OVER,
+                        deathReason = DeathReason.SELF_COLLISION
+                    )
+                    events.add(GameEvent.GameEnded(GameStatus.GAME_OVER, DeathReason.SELF_COLLISION))
+                    return EngineStepResult(ended, events)
+                }
+            }
         }
 
         // Only emit portal warp event & burst after verifying the exit does not cause a fatal collision
@@ -447,24 +450,39 @@ class SnakeGameEngine(
         val nextPendingGrowth: Int
         val updatedSnake: List<GridPoint>
         if (growthDelta < 0) {
-            val combined = listOf(candidateHead) + currentSnake.dropLast(1)
-            val targetSize = max(3, combined.size + growthDelta)
-            updatedSnake = combined.take(targetSize)
+            val targetSize = max(3, currentSnake.size + growthDelta)
+            val next = ArrayList<GridPoint>(targetSize)
+            next.add(candidateHead)
+            val copyCount = (targetSize - 1).coerceAtMost((currentSnake.size - 1).coerceAtLeast(0))
+            for (i in 0 until copyCount) next.add(currentSnake[i])
+            updatedSnake = next
             nextPendingGrowth = 0
         } else if (willGrowThisStep) {
-            updatedSnake = listOf(candidateHead) + currentSnake
+            val next = ArrayList<GridPoint>(currentSnake.size + 1)
+            next.add(candidateHead)
+            next.addAll(currentSnake)
+            updatedSnake = next
             nextPendingGrowth = totalPendingGrowth - 1
         } else {
-            updatedSnake = listOf(candidateHead) + currentSnake.dropLast(1)
+            val next = ArrayList<GridPoint>(currentSnake.size)
+            next.add(candidateHead)
+            val copyCount = (currentSnake.size - 1).coerceAtLeast(0)
+            for (i in 0 until copyCount) next.add(currentSnake[i])
+            updatedSnake = next
             nextPendingGrowth = 0
         }
 
-        val updatedBuffs = state.activeBuffs
-            .mapNotNull { buff ->
+        val updatedBuffs = if (state.activeBuffs.isEmpty()) {
+            mutableListOf()
+        } else {
+            val buffsList = ArrayList<ActiveBuff>(state.activeBuffs.size)
+            for (bIdx in 0 until state.activeBuffs.size) {
+                val buff = state.activeBuffs[bIdx]
                 val left = buff.remainingTicks - 1
-                if (left > 0) buff.copy(remainingTicks = left) else null
+                if (left > 0) buffsList.add(buff.copy(remainingTicks = left))
             }
-            .toMutableList()
+            buffsList
+        }
 
         var newScore = state.score + portalBonusPoints
         var newApplesEaten = state.applesEaten
@@ -569,12 +587,12 @@ class SnakeGameEngine(
 
         val intermediateState = state.copy(
             snake = updatedSnake,
-            previousSnake = currentSnake.take(updatedSnake.size),
+            previousSnake = if (updatedSnake.size >= currentSnake.size) currentSnake else currentSnake.take(updatedSnake.size),
             direction = activeDirection,
             queuedDirections = remainingQueue,
             foods = remainingFoods,
-            activeBuffs = updatedBuffs,
-            recentBursts = newBursts,
+            activeBuffs = if (updatedBuffs.isEmpty()) emptyList() else updatedBuffs,
+            recentBursts = if (newBursts.isEmpty()) emptyList() else newBursts,
             lastPoisonPosition = updatedLastPoisonPos,
             nextPoisonSpawnTick = updatedNextPoisonTick,
             score = newScore,
@@ -696,6 +714,15 @@ class SnakeGameEngine(
         boardHeight: Int
     ): List<SpawnedFood> {
         if (foods.isEmpty()) return foods
+        var hasPullable = false
+        for (i in 0 until foods.size) {
+            val f = foods[i]
+            if (!f.type.isHazard && f.position != head && f.position.chebyshevTo(head) in 1..MAGNET_PULL_RADIUS) {
+                hasPullable = true
+                break
+            }
+        }
+        if (!hasPullable) return foods
 
         val occupiedPositions = foods.mapTo(HashSet()) { it.position }
         val portalPositions = HashSet<GridPoint>(portals.size * 2).apply {
