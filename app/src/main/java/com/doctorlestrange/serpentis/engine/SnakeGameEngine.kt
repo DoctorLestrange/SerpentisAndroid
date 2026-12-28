@@ -421,10 +421,15 @@ class SnakeGameEngine(
         var portalsUsedCount = state.portalsUsed
         var portalBonusPoints = 0
         var portalWarpBurst: ParticleBurst? = null
-        val newBursts = if (state.recentBursts.isEmpty()) {
-            mutableListOf()
-        } else {
-            state.recentBursts.filterTo(ArrayList(state.recentBursts.size)) { nextTick - it.createdAtTick <= 6 }
+        var newBursts: ArrayList<ParticleBurst>? = null
+        if (state.recentBursts.isNotEmpty()) {
+            for (i in 0 until state.recentBursts.size) {
+                val b = state.recentBursts[i]
+                if (nextTick - b.createdAtTick <= 6) {
+                    if (newBursts == null) newBursts = ArrayList(state.recentBursts.size)
+                    newBursts.add(b)
+                }
+            }
         }
         for (portal in state.portals) {
             val matchedExit = when (candidateHead) {
@@ -480,7 +485,16 @@ class SnakeGameEngine(
         }
 
         val powerUpsAllowed = state.powerUpsMode != PowerUpsMode.CLASSIC_NONE
-        val foodsForStep = if (powerUpsAllowed) {
+        var hasDisallowedSpecial = false
+        if (!powerUpsAllowed) {
+            for (i in 0 until state.foods.size) {
+                if (state.foods[i].type.isSpecialOrb) {
+                    hasDisallowedSpecial = true
+                    break
+                }
+            }
+        }
+        val foodsForStep = if (!hasDisallowedSpecial) {
             state.foods
         } else {
             state.foods.filterNot { it.type.isSpecialOrb }
@@ -531,6 +545,7 @@ class SnakeGameEngine(
         // Only emit portal warp event & burst after verifying the exit does not cause a fatal collision
         if (portalWarpBurst != null) {
             events.add(GameEvent.PortalWarped(portalBonusPoints))
+            if (newBursts == null) newBursts = ArrayList(4)
             newBursts.add(portalWarpBurst)
         }
 
@@ -589,23 +604,53 @@ class SnakeGameEngine(
         }
 
         val poisonAllowed = state.poisonMode != PoisonMode.OFF
-        var keptPoisons = 0
-        val remainingFoods = foodsAfterMagnet
-            .filter { food ->
-                val allowedByPoison = when {
-                    food.type != FoodType.POISON_SKULL -> true
-                    !poisonAllowed -> false
-                    else -> {
-                        keptPoisons++
-                        keptPoisons <= state.poisonMode.skullCount
+        var keptPoisonsCheck = 0
+        var needsFoodFilter = false
+        for (i in 0 until foodsAfterMagnet.size) {
+            val f = foodsAfterMagnet[i]
+            val expired = f.expiresAtTick != null && f.expiresAtTick <= nextTick
+            val eaten = f.id == eatenFood?.id
+            val badSpecial = !powerUpsAllowed && f.type.isSpecialOrb
+            val badPoison = if (f.type == FoodType.POISON_SKULL) {
+                if (!poisonAllowed) {
+                    true
+                } else {
+                    keptPoisonsCheck++
+                    keptPoisonsCheck > state.poisonMode.skullCount
+                }
+            } else {
+                false
+            }
+            if (expired || eaten || badSpecial || badPoison) {
+                needsFoodFilter = true
+                break
+            }
+        }
+        val remainingFoods: MutableList<SpawnedFood> = if (!needsFoodFilter) {
+            ArrayList(foodsAfterMagnet)
+        } else {
+            var keptPoisons = 0
+            ArrayList<SpawnedFood>(foodsAfterMagnet.size).also { out ->
+                for (i in 0 until foodsAfterMagnet.size) {
+                    val food = foodsAfterMagnet[i]
+                    val allowedByPoison = when {
+                        food.type != FoodType.POISON_SKULL -> true
+                        !poisonAllowed -> false
+                        else -> {
+                            keptPoisons++
+                            keptPoisons <= state.poisonMode.skullCount
+                        }
+                    }
+                    if (food.id != eatenFood?.id &&
+                        (food.expiresAtTick == null || food.expiresAtTick > nextTick) &&
+                        allowedByPoison &&
+                        (powerUpsAllowed || !food.type.isSpecialOrb)
+                    ) {
+                        out.add(food)
                     }
                 }
-                food.id != eatenFood?.id &&
-                    (food.expiresAtTick == null || food.expiresAtTick > nextTick) &&
-                    allowedByPoison &&
-                    (powerUpsAllowed || !food.type.isSpecialOrb)
             }
-            .toMutableList()
+        }
 
         if (eatenFood != null) {
             val hasEatenBefore = (state.applesEaten + state.goldenEaten + state.powerUpsCollected) > 0
@@ -667,6 +712,7 @@ class SnakeGameEngine(
                 FoodType.POISON_SKULL -> Unit
             }
 
+            if (newBursts == null) newBursts = ArrayList(4)
             newBursts.add(
                 ParticleBurst(
                     id = nextEntityId++,
@@ -689,7 +735,7 @@ class SnakeGameEngine(
             queuedDirections = remainingQueue,
             foods = remainingFoods,
             activeBuffs = if (updatedBuffs.isEmpty()) emptyList() else updatedBuffs,
-            recentBursts = if (newBursts.isEmpty()) emptyList() else newBursts,
+            recentBursts = if (newBursts.isNullOrEmpty()) emptyList() else newBursts,
             lastPoisonPosition = updatedLastPoisonPos,
             nextPoisonSpawnTick = updatedNextPoisonTick,
             score = newScore,
