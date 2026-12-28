@@ -28,6 +28,8 @@ data class RunRecordEntity(
     val durationMillis: Long,
     val deathReason: String,
     val isVictory: Boolean,
+    val scoreMultiplier: Float = 1.0f,
+    val difficultyRating: String = "Standard",
     val timestamp: Long = System.currentTimeMillis()
 )
 
@@ -60,6 +62,10 @@ data class SavedGameEntity(
     val pendingGrowth: Int,
     val lastPoisonEncoded: String = "",
     val nextPoisonSpawnTick: Int = 0,
+    val dynamicSpeedScaling: Boolean = true,
+    val poisonModeName: String = "OFF",
+    val powerUpsModeName: String = "STANDARD",
+    val foodCountModeName: String = "ONE",
     val savedAtTimestamp: Long = System.currentTimeMillis()
 )
 

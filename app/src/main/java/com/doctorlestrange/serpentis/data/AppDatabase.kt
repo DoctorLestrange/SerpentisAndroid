@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SavedGameEntity::class,
         AchievementEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -46,6 +46,17 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `run_records` ADD COLUMN `scoreMultiplier` REAL NOT NULL DEFAULT 1.0")
+                db.execSQL("ALTER TABLE `run_records` ADD COLUMN `difficultyRating` TEXT NOT NULL DEFAULT 'Standard'")
+                db.execSQL("ALTER TABLE `saved_game` ADD COLUMN `dynamicSpeedScaling` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `saved_game` ADD COLUMN `poisonModeName` TEXT NOT NULL DEFAULT 'OFF'")
+                db.execSQL("ALTER TABLE `saved_game` ADD COLUMN `powerUpsModeName` TEXT NOT NULL DEFAULT 'STANDARD'")
+                db.execSQL("ALTER TABLE `saved_game` ADD COLUMN `foodCountModeName` TEXT NOT NULL DEFAULT 'ONE'")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -53,7 +64,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "serpentis_arcade.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .fallbackToDestructiveMigration(true)
                     .build()
                     .also { INSTANCE = it }

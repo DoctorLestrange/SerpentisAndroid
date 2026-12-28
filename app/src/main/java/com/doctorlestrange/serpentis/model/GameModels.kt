@@ -3,6 +3,9 @@ package com.doctorlestrange.serpentis.model
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import kotlin.math.abs
+import kotlin.math.ln
+import kotlin.math.pow
+import kotlin.math.roundToInt
 
 @Immutable
 data class GridPoint(val x: Int, val y: Int) {
@@ -76,8 +79,8 @@ enum class GameMode(
     LABYRINTH(
         title = "Tactical Labyrinth",
         subtitle = "4 Obstacle Layouts",
-        description = "Navigate fortified interior walls and tight corridors for a 1.5x tactical score bonus.",
-        scoreMultiplier = 1.5f,
+        description = "Navigate fortified interior walls and tight corridors. Tighter sector layouts grant higher multipliers.",
+        scoreMultiplier = 1.35f,
         wrapsWalls = false,
         hasObstacles = true,
         hasPortals = false,
@@ -86,8 +89,8 @@ enum class GameMode(
     PORTAL_FLUX(
         title = "Portal Flux",
         subtitle = "Quantum Wormholes",
-        description = "Paired dimensional portals warp your serpent across the arena instantly and grant +15 bonus Flux points.",
-        scoreMultiplier = 1.3f,
+        description = "Paired dimensional portals warp your serpent across the arena instantly and grant bonus Flux points.",
+        scoreMultiplier = 1.2f,
         wrapsWalls = true,
         hasObstacles = false,
         hasPortals = true,
@@ -97,7 +100,7 @@ enum class GameMode(
         title = "Time Blitz 120s",
         subtitle = "Overdrive Clock Rush",
         description = "120-second score attack! Eating orbs adds bonus seconds. Wall impacts trim your tail instead of ending the run.",
-        scoreMultiplier = 1.4f,
+        scoreMultiplier = 1.25f,
         wrapsWalls = false,
         hasObstacles = false,
         hasPortals = true,
@@ -105,11 +108,11 @@ enum class GameMode(
     )
 }
 
-enum class LabyrinthLayout(val id: Int, val title: String) {
-    CROSSHAIR_PILLARS(0, "Crosshair Pillars"),
-    TWIN_GATES(1, "Twin Bastion Gates"),
-    CENTRAL_VAULT(2, "Split Vault Corridors"),
-    CORNER_BUNKERS(3, "Quadrant Bunkers")
+enum class LabyrinthLayout(val id: Int, val title: String, val scoreMultiplier: Float) {
+    CORNER_BUNKERS(3, "Quadrant Bunkers", 1.00f),
+    CROSSHAIR_PILLARS(0, "Crosshair Pillars", 1.08f),
+    TWIN_GATES(1, "Twin Bastion Gates", 1.14f),
+    CENTRAL_VAULT(2, "Split Vault Corridors", 1.20f)
 }
 
 enum class Difficulty(
@@ -126,7 +129,7 @@ enum class Difficulty(
         baseTickMs = 185L,
         minTickMs = 115L,
         speedStepMs = 2L,
-        scoreMultiplier = 0.8f,
+        scoreMultiplier = 0.75f,
         badgeText = "RELAXED",
         defaultPoisonEnabled = false
     ),
@@ -703,13 +706,209 @@ enum class DeathReason(val message: String) {
     BOARD_CLEARED("100% Grid Capacity Reached!")
 }
 
+enum class PoisonMode(
+    val title: String,
+    val shortLabel: String,
+    val skullCount: Int,
+    val scoreMultiplier: Float
+) {
+    OFF("No Poison", "Off", 0, 1.00f),
+    SINGLE("1 Skull", "1 Skull", 1, 1.15f),
+    DOUBLE("2 Skulls", "2 Skulls", 2, 1.30f),
+    TRIPLE("3 Skulls", "3 Skulls", 3, 1.48f)
+}
+
+enum class PowerUpsMode(
+    val title: String,
+    val shortLabel: String,
+    val description: String,
+    val maxSpecialFoods: Int,
+    val spawnChance: Float,
+    val applesPerGuaranteedSpawn: Int,
+    val scoreMultiplier: Float
+) {
+    CLASSIC_NONE(
+        title = "No Power-Ups",
+        shortLabel = "None",
+        description = "Pure skill: only Cyber Apples and Golden Cores spawn.",
+        maxSpecialFoods = 0,
+        spawnChance = 0f,
+        applesPerGuaranteedSpawn = 0,
+        scoreMultiplier = 1.20f
+    ),
+    STANDARD(
+        title = "Standard",
+        shortLabel = "Standard",
+        description = "Balanced power-up frequency (up to 1 special orb).",
+        maxSpecialFoods = 1,
+        spawnChance = 0.25f,
+        applesPerGuaranteedSpawn = 6,
+        scoreMultiplier = 1.00f
+    ),
+    ABUNDANT(
+        title = "Frequent",
+        shortLabel = "Frequent",
+        description = "High-frequency power-ups (up to 2 special orbs at once).",
+        maxSpecialFoods = 2,
+        spawnChance = 0.55f,
+        applesPerGuaranteedSpawn = 3,
+        scoreMultiplier = 0.85f
+    )
+}
+
+enum class FoodCountMode(
+    val title: String,
+    val shortLabel: String,
+    val appleCount: Int,
+    val scoreMultiplier: Float
+) {
+    ONE("1 Apple", "1", 1, 1.00f),
+    TWO("2 Apples", "2", 2, 0.92f),
+    THREE("3 Apples", "3", 3, 0.84f)
+}
+
+enum class DifficultyRating(
+    val title: String,
+    val color: Color
+) {
+    RELAXED("Relaxed", Color(0xFF38BDF8)),
+    STANDARD("Standard", Color(0xFF00E696)),
+    CHALLENGING("Challenging", Color(0xFFFFC837)),
+    HARD("Hard", Color(0xFFFF8C42)),
+    BRUTAL("Brutal", Color(0xFFFF4D6D)),
+    EXTREME("Extreme", Color(0xFFE040FB))
+}
+
+@Immutable
+data class MultiplierFactor(
+    val label: String,
+    val valueText: String,
+    val multiplier: Float
+)
+
+@Immutable
+data class ScoreMultiplierBreakdown(
+    val totalMultiplier: Float,
+    val rating: DifficultyRating,
+    val normalizedDifficulty: Float,
+    val factors: List<MultiplierFactor>
+) {
+    fun formatTotal(): String = formatMultiplier(totalMultiplier)
+
+    companion object {
+        fun formatMultiplier(value: Float): String = "%.2f×".format(value)
+    }
+}
+
+object ScoreMultiplierCalculator {
+    const val BASELINE_AREA_CELLS = 400f // 20x20 Standard grid
+    const val AREA_EXPONENT = 0.28
+    const val MIN_AREA_MULTIPLIER = 0.75f
+    const val MAX_AREA_MULTIPLIER = 1.32f
+    const val DYNAMIC_SCALING_ON_MULT = 1.00f
+    const val DYNAMIC_SCALING_OFF_MULT = 0.85f
+    const val MIN_TOTAL_MULTIPLIER = 0.30f
+    const val MAX_TOTAL_MULTIPLIER = 6.00f
+
+    fun computeAreaMultiplier(boardWidth: Int, boardHeight: Int): Float {
+        val cells = (boardWidth.coerceAtLeast(1) * boardHeight.coerceAtLeast(1)).coerceIn(100, 2304).toFloat()
+        return (BASELINE_AREA_CELLS / cells).toDouble().pow(AREA_EXPONENT).toFloat()
+            .coerceIn(MIN_AREA_MULTIPLIER, MAX_AREA_MULTIPLIER)
+    }
+
+    fun calculate(
+        mode: GameMode,
+        labyrinthLayout: LabyrinthLayout,
+        difficulty: Difficulty,
+        dynamicSpeedScaling: Boolean,
+        boardWidth: Int,
+        boardHeight: Int,
+        poisonMode: PoisonMode,
+        powerUpsMode: PowerUpsMode,
+        foodCountMode: FoodCountMode
+    ): ScoreMultiplierBreakdown {
+        val modeMult = mode.scoreMultiplier
+        val layoutMult = if (mode == GameMode.LABYRINTH) labyrinthLayout.scoreMultiplier else 1.00f
+        val speedMult = difficulty.scoreMultiplier
+        val scalingMult = if (dynamicSpeedScaling) DYNAMIC_SCALING_ON_MULT else DYNAMIC_SCALING_OFF_MULT
+        val areaMult = computeAreaMultiplier(boardWidth, boardHeight)
+        val poisonMult = poisonMode.scoreMultiplier
+        val powerUpsMult = powerUpsMode.scoreMultiplier
+        val foodMult = foodCountMode.scoreMultiplier
+
+        val rawProduct = modeMult *
+            layoutMult *
+            speedMult *
+            scalingMult *
+            areaMult *
+            poisonMult *
+            powerUpsMult *
+            foodMult
+        val roundedTotal = ((rawProduct.coerceIn(MIN_TOTAL_MULTIPLIER, MAX_TOTAL_MULTIPLIER)) * 100f)
+            .roundToInt() / 100f
+
+        val rating = ratingForMultiplier(roundedTotal)
+        val minLog = ln(MIN_TOTAL_MULTIPLIER.toDouble())
+        val maxLog = ln(MAX_TOTAL_MULTIPLIER.toDouble())
+        val curLog = ln(roundedTotal.toDouble().coerceIn(MIN_TOTAL_MULTIPLIER.toDouble(), MAX_TOTAL_MULTIPLIER.toDouble()))
+        val normalized = ((curLog - minLog) / (maxLog - minLog)).toFloat().coerceIn(0f, 1f)
+
+        val factors = buildList {
+            add(MultiplierFactor("Arena Mode", mode.title, modeMult))
+            if (mode == GameMode.LABYRINTH) {
+                add(MultiplierFactor("Sector Map", labyrinthLayout.title, layoutMult))
+            }
+            add(MultiplierFactor("Speed Tier", difficulty.title, speedMult))
+            add(MultiplierFactor("Speed Scaling", if (dynamicSpeedScaling) "On" else "Off", scalingMult))
+            add(MultiplierFactor("Play Area", "${boardWidth}×${boardHeight}", areaMult))
+            add(MultiplierFactor("Poison Skulls", poisonMode.shortLabel, poisonMult))
+            add(MultiplierFactor("Power-Ups", powerUpsMode.shortLabel, powerUpsMult))
+            add(MultiplierFactor("Apples on Grid", foodCountMode.title, foodMult))
+        }
+
+        return ScoreMultiplierBreakdown(
+            totalMultiplier = roundedTotal,
+            rating = rating,
+            normalizedDifficulty = normalized,
+            factors = factors
+        )
+    }
+
+    fun calculate(
+        settings: GameSettings,
+        boardWidth: Int = settings.boardSize.columns,
+        boardHeight: Int = settings.boardSize.rows
+    ): ScoreMultiplierBreakdown = calculate(
+        mode = settings.gameMode,
+        labyrinthLayout = settings.labyrinthLayout,
+        difficulty = settings.difficulty,
+        dynamicSpeedScaling = settings.dynamicSpeedScaling,
+        boardWidth = boardWidth,
+        boardHeight = boardHeight,
+        poisonMode = settings.poisonMode,
+        powerUpsMode = settings.powerUpsMode,
+        foodCountMode = settings.foodCountMode
+    )
+
+    fun ratingForMultiplier(multiplier: Float): DifficultyRating = when {
+        multiplier < 0.80f -> DifficultyRating.RELAXED
+        multiplier < 1.15f -> DifficultyRating.STANDARD
+        multiplier < 1.65f -> DifficultyRating.CHALLENGING
+        multiplier < 2.50f -> DifficultyRating.HARD
+        multiplier < 3.75f -> DifficultyRating.BRUTAL
+        else -> DifficultyRating.EXTREME
+    }
+}
+
 @Immutable
 data class GameSettings(
     val gameMode: GameMode = GameMode.CLASSIC,
     val difficulty: Difficulty = Difficulty.ARCADE,
     val boardSize: BoardSize = BoardSize.STANDARD,
     val fullAreaGrid: Boolean = false,
-    val poisonEnabled: Boolean = false,
+    val poisonMode: PoisonMode = PoisonMode.OFF,
+    val powerUpsMode: PowerUpsMode = PowerUpsMode.STANDARD,
+    val foodCountMode: FoodCountMode = FoodCountMode.ONE,
     val controlScheme: ControlScheme = ControlScheme.DPAD,
     val appThemeMode: AppThemeMode = AppThemeMode.DARK_GRAPHITE,
     val appAccent: AppAccent = AppAccent.EMERALD_CYAN,
@@ -723,7 +922,10 @@ data class GameSettings(
     val showGridLines: Boolean = true,
     val smoothMovement: Boolean = true,
     val swipeSensitivity: Float = 1.0f
-)
+) {
+    val poisonEnabled: Boolean
+        get() = poisonMode != PoisonMode.OFF
+}
 
 @Immutable
 data class GameState(
@@ -732,6 +934,11 @@ data class GameState(
     val boardWidth: Int = 20,
     val boardHeight: Int = 20,
     val labyrinthLayout: LabyrinthLayout = LabyrinthLayout.CROSSHAIR_PILLARS,
+    val dynamicSpeedScaling: Boolean = true,
+    val poisonMode: PoisonMode = PoisonMode.OFF,
+    val powerUpsMode: PowerUpsMode = PowerUpsMode.STANDARD,
+    val foodCountMode: FoodCountMode = FoodCountMode.ONE,
+    val scoreMultiplier: Float = 1.00f,
     val snake: List<GridPoint> = emptyList(),
     val previousSnake: List<GridPoint> = emptyList(),
     val direction: Direction = Direction.RIGHT,

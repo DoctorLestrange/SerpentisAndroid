@@ -13,6 +13,7 @@ import com.doctorlestrange.serpentis.model.ControlScheme
 import com.doctorlestrange.serpentis.model.DeathReason
 import com.doctorlestrange.serpentis.model.Difficulty
 import com.doctorlestrange.serpentis.model.Direction
+import com.doctorlestrange.serpentis.model.FoodCountMode
 import com.doctorlestrange.serpentis.model.FoodType
 import com.doctorlestrange.serpentis.model.GameMode
 import com.doctorlestrange.serpentis.model.GameSettings
@@ -20,7 +21,10 @@ import com.doctorlestrange.serpentis.model.GameState
 import com.doctorlestrange.serpentis.model.GameStatus
 import com.doctorlestrange.serpentis.model.GridPoint
 import com.doctorlestrange.serpentis.model.LabyrinthLayout
+import com.doctorlestrange.serpentis.model.PoisonMode
 import com.doctorlestrange.serpentis.model.PortalPair
+import com.doctorlestrange.serpentis.model.PowerUpsMode
+import com.doctorlestrange.serpentis.model.ScoreMultiplierCalculator
 import com.doctorlestrange.serpentis.model.SnakeSkin
 import com.doctorlestrange.serpentis.model.SpawnedFood
 import kotlinx.coroutines.Dispatchers
@@ -109,6 +113,7 @@ class GameRepository(
 
     suspend fun recordCompletedRun(state: GameState, settings: GameSettings) {
         val resolvedBoardSize = BoardSize.fromDimensions(state.boardWidth, state.boardHeight)
+        val rating = ScoreMultiplierCalculator.ratingForMultiplier(state.scoreMultiplier)
         val record = RunRecordEntity(
             score = state.score.coerceAtLeast(0),
             gameMode = state.mode.name,
@@ -123,7 +128,9 @@ class GameRepository(
             finalLength = state.snake.size.coerceAtLeast(1),
             durationMillis = state.elapsedPlayMillis.coerceAtLeast(0L),
             deathReason = state.deathReason.name,
-            isVictory = state.status == GameStatus.VICTORY
+            isVictory = state.status == GameStatus.VICTORY,
+            scoreMultiplier = state.scoreMultiplier,
+            difficultyRating = rating.title
         )
         gameDao.insertRunRecord(record)
         gameDao.clearSavedGame()
@@ -161,7 +168,11 @@ class GameRepository(
             elapsedPlayMillis = state.elapsedPlayMillis,
             pendingGrowth = state.pendingGrowth,
             lastPoisonEncoded = state.lastPoisonPosition?.let { "${it.x},${it.y}" } ?: "",
-            nextPoisonSpawnTick = state.nextPoisonSpawnTick
+            nextPoisonSpawnTick = state.nextPoisonSpawnTick,
+            dynamicSpeedScaling = state.dynamicSpeedScaling,
+            poisonModeName = state.poisonMode.name,
+            powerUpsModeName = state.powerUpsMode.name,
+            foodCountModeName = state.foodCountMode.name
         )
         gameDao.upsertSavedGame(entity)
     }
@@ -201,6 +212,27 @@ class GameRepository(
 
         val lastPoisonPos = decodePoints(saved.lastPoisonEncoded)
             .firstOrNull { it.isInside(width, height) }
+        val poisonFromSave = runCatching { PoisonMode.valueOf(saved.poisonModeName) }.getOrNull()
+        val restoredPoisonMode = poisonFromSave ?: if (foods.any { it.type == FoodType.POISON_SKULL }) {
+            PoisonMode.SINGLE
+        } else {
+            PoisonMode.OFF
+        }
+        val restoredPowerUpsMode = runCatching { PowerUpsMode.valueOf(saved.powerUpsModeName) }
+            .getOrDefault(PowerUpsMode.STANDARD)
+        val restoredFoodCountMode = runCatching { FoodCountMode.valueOf(saved.foodCountModeName) }
+            .getOrDefault(FoodCountMode.ONE)
+        val restoredMultiplier = ScoreMultiplierCalculator.calculate(
+            mode = mode,
+            labyrinthLayout = layout,
+            difficulty = difficulty,
+            dynamicSpeedScaling = saved.dynamicSpeedScaling,
+            boardWidth = width,
+            boardHeight = height,
+            poisonMode = restoredPoisonMode,
+            powerUpsMode = restoredPowerUpsMode,
+            foodCountMode = restoredFoodCountMode
+        ).totalMultiplier
 
         return GameState(
             mode = mode,
@@ -208,6 +240,11 @@ class GameRepository(
             boardWidth = width,
             boardHeight = height,
             labyrinthLayout = layout,
+            dynamicSpeedScaling = saved.dynamicSpeedScaling,
+            poisonMode = restoredPoisonMode,
+            powerUpsMode = restoredPowerUpsMode,
+            foodCountMode = restoredFoodCountMode,
+            scoreMultiplier = restoredMultiplier,
             snake = snake,
             previousSnake = snake,
             direction = direction,
@@ -302,12 +339,29 @@ class GameRepository(
             runCatching { LabyrinthLayout.valueOf(it) }.getOrNull()
         } ?: LabyrinthLayout.CROSSHAIR_PILLARS
 
+        // Migrate legacy boolean poisonEnabled smoothly when poisonMode key isn't set yet
+        val poisonMode = prefs.getString("poisonMode", null)?.let {
+            runCatching { PoisonMode.valueOf(it) }.getOrNull()
+        } ?: if (prefs.getBoolean("poisonEnabled", difficulty.defaultPoisonEnabled)) {
+            PoisonMode.SINGLE
+        } else {
+            PoisonMode.OFF
+        }
+        val powerUpsMode = prefs.getString("powerUpsMode", null)?.let {
+            runCatching { PowerUpsMode.valueOf(it) }.getOrNull()
+        } ?: PowerUpsMode.STANDARD
+        val foodCountMode = prefs.getString("foodCountMode", null)?.let {
+            runCatching { FoodCountMode.valueOf(it) }.getOrNull()
+        } ?: FoodCountMode.ONE
+
         return GameSettings(
             gameMode = mode,
             difficulty = difficulty,
             boardSize = boardSize,
             fullAreaGrid = prefs.getBoolean("fullAreaGrid", false),
-            poisonEnabled = prefs.getBoolean("poisonEnabled", difficulty.defaultPoisonEnabled),
+            poisonMode = poisonMode,
+            powerUpsMode = powerUpsMode,
+            foodCountMode = foodCountMode,
             controlScheme = controlScheme,
             appThemeMode = appThemeMode,
             appAccent = appAccent,
@@ -330,7 +384,10 @@ class GameRepository(
             .putString("difficulty", s.difficulty.name)
             .putString("boardSize", s.boardSize.name)
             .putBoolean("fullAreaGrid", s.fullAreaGrid)
+            .putString("poisonMode", s.poisonMode.name)
             .putBoolean("poisonEnabled", s.poisonEnabled)
+            .putString("powerUpsMode", s.powerUpsMode.name)
+            .putString("foodCountMode", s.foodCountMode.name)
             .putString("controlScheme", s.controlScheme.name)
             .putString("appThemeMode", s.appThemeMode.name)
             .putString("appAccent", s.appAccent.name)

@@ -3,6 +3,7 @@ package com.doctorlestrange.serpentis.engine
 import com.doctorlestrange.serpentis.model.ActiveBuff
 import com.doctorlestrange.serpentis.model.DeathReason
 import com.doctorlestrange.serpentis.model.Direction
+import com.doctorlestrange.serpentis.model.FoodCountMode
 import com.doctorlestrange.serpentis.model.FoodType
 import com.doctorlestrange.serpentis.model.GameSettings
 import com.doctorlestrange.serpentis.model.GameState
@@ -10,7 +11,10 @@ import com.doctorlestrange.serpentis.model.GameStatus
 import com.doctorlestrange.serpentis.model.GridPoint
 import com.doctorlestrange.serpentis.model.LabyrinthLayout
 import com.doctorlestrange.serpentis.model.ParticleBurst
+import com.doctorlestrange.serpentis.model.PoisonMode
 import com.doctorlestrange.serpentis.model.PortalPair
+import com.doctorlestrange.serpentis.model.PowerUpsMode
+import com.doctorlestrange.serpentis.model.ScoreMultiplierCalculator
 import com.doctorlestrange.serpentis.model.SpawnedFood
 import kotlin.math.abs
 import kotlin.math.max
@@ -91,12 +95,29 @@ class SnakeGameEngine(
             emptyList()
         }
 
+        val lockedMultiplier = ScoreMultiplierCalculator.calculate(
+            mode = settings.gameMode,
+            labyrinthLayout = settings.labyrinthLayout,
+            difficulty = settings.difficulty,
+            dynamicSpeedScaling = settings.dynamicSpeedScaling,
+            boardWidth = width,
+            boardHeight = height,
+            poisonMode = settings.poisonMode,
+            powerUpsMode = settings.powerUpsMode,
+            foodCountMode = settings.foodCountMode
+        ).totalMultiplier
+
         val baseState = GameState(
             mode = settings.gameMode,
             difficulty = settings.difficulty,
             boardWidth = width,
             boardHeight = height,
             labyrinthLayout = settings.labyrinthLayout,
+            dynamicSpeedScaling = settings.dynamicSpeedScaling,
+            poisonMode = settings.poisonMode,
+            powerUpsMode = settings.powerUpsMode,
+            foodCountMode = settings.foodCountMode,
+            scoreMultiplier = lockedMultiplier,
             snake = initialSnake,
             previousSnake = initialSnake,
             direction = Direction.RIGHT,
@@ -130,14 +151,16 @@ class SnakeGameEngine(
         )
 
         val initialFoods = mutableListOf<SpawnedFood>()
-        spawnFoodOfType(baseState, FoodType.CYBER_APPLE)?.let { initialFoods.add(it) }
-        val stateWithApple = baseState.copy(foods = initialFoods)
-
-        if (settings.poisonEnabled) {
-            spawnPoisonSkull(stateWithApple)?.let { initialFoods.add(it) }
+        repeat(settings.foodCountMode.appleCount) {
+            val currentForSpawn = baseState.copy(foods = initialFoods)
+            spawnFoodOfType(currentForSpawn, FoodType.CYBER_APPLE)?.let { initialFoods.add(it) }
+        }
+        repeat(settings.poisonMode.skullCount) {
+            val currentForSpawn = baseState.copy(foods = initialFoods)
+            spawnPoisonSkull(currentForSpawn)?.let { initialFoods.add(it) }
         }
 
-        return stateWithApple.copy(foods = initialFoods.toList())
+        return baseState.copy(foods = initialFoods.toList())
     }
 
     fun resizeBoardPreservingState(
@@ -221,12 +244,36 @@ class SnakeGameEngine(
                 f.position !in adjustedSnake &&
                 f.position !in obstacles &&
                 portals.none { it.entryA == f.position || it.entryB == f.position } &&
-                (f.type != FoodType.POISON_SKULL || (settings.poisonEnabled && f.position.manhattanTo(head) >= MIN_POISON_HEAD_MANHATTAN))
+                (f.type != FoodType.POISON_SKULL || (state.poisonMode != PoisonMode.OFF && f.position.manhattanTo(head) >= MIN_POISON_HEAD_MANHATTAN))
         }.toMutableList()
+
+        // Enforce locked poison skull cap after resize
+        var keptPoisons = 0
+        validFoods.removeAll { food ->
+            if (food.type == FoodType.POISON_SKULL) {
+                keptPoisons++
+                keptPoisons > state.poisonMode.skullCount
+            } else {
+                false
+            }
+        }
+
+        val newMultiplier = ScoreMultiplierCalculator.calculate(
+            mode = state.mode,
+            labyrinthLayout = state.labyrinthLayout,
+            difficulty = state.difficulty,
+            dynamicSpeedScaling = state.dynamicSpeedScaling,
+            boardWidth = targetW,
+            boardHeight = targetH,
+            poisonMode = state.poisonMode,
+            powerUpsMode = state.powerUpsMode,
+            foodCountMode = state.foodCountMode
+        ).totalMultiplier
 
         val resizedBase = state.copy(
             boardWidth = targetW,
             boardHeight = targetH,
+            scoreMultiplier = newMultiplier,
             snake = adjustedSnake,
             previousSnake = adjustedPrevSnake,
             direction = adjustedDirection,
@@ -237,11 +284,17 @@ class SnakeGameEngine(
             comboWindowTicks = max(targetW, targetH) + 2
         )
 
-        if (validFoods.none { it.type == FoodType.CYBER_APPLE }) {
-            spawnFoodOfType(resizedBase, FoodType.CYBER_APPLE)?.let { validFoods.add(it) }
+        var appleCount = validFoods.count { it.type == FoodType.CYBER_APPLE }
+        while (appleCount < state.foodCountMode.appleCount) {
+            val spawned = spawnFoodOfType(resizedBase.copy(foods = validFoods), FoodType.CYBER_APPLE) ?: break
+            validFoods.add(spawned)
+            appleCount++
         }
-        if (settings.poisonEnabled && validFoods.none { it.type == FoodType.POISON_SKULL }) {
-            spawnPoisonSkull(resizedBase.copy(foods = validFoods))?.let { validFoods.add(it) }
+        var poisonCount = validFoods.count { it.type == FoodType.POISON_SKULL }
+        while (poisonCount < state.poisonMode.skullCount) {
+            val spawned = spawnPoisonSkull(resizedBase.copy(foods = validFoods)) ?: break
+            validFoods.add(spawned)
+            poisonCount++
         }
 
         return resizedBase.copy(foods = validFoods)
@@ -374,7 +427,7 @@ class SnakeGameEngine(
                 candidateHead = matchedExit
                 portalsUsedCount++
                 val overdriveMult = if (state.isOverdriveActive) 2.0f else 1.0f
-                portalBonusPoints = (15f * state.difficulty.scoreMultiplier * overdriveMult).roundToInt().coerceAtLeast(10)
+                portalBonusPoints = (15f * state.scoreMultiplier * overdriveMult).roundToInt().coerceAtLeast(5)
                 portalWarpBurst = ParticleBurst(
                     id = nextEntityId++,
                     gridX = matchedExit.x.toFloat(),
@@ -519,11 +572,12 @@ class SnakeGameEngine(
             updatedNextPoisonTick = nextTick + POISON_RESPAWN_COOLDOWN_TICKS
         }
 
+        val poisonAllowed = state.poisonMode != PoisonMode.OFF
         val remainingFoods = foodsAfterMagnet
             .filter { food ->
                 food.id != eatenFood?.id &&
                     (food.expiresAtTick == null || food.expiresAtTick > nextTick) &&
-                    (settings.poisonEnabled || food.type != FoodType.POISON_SKULL)
+                    (poisonAllowed || food.type != FoodType.POISON_SKULL)
             }
             .toMutableList()
 
@@ -540,8 +594,7 @@ class SnakeGameEngine(
             val overdriveMult = if (state.isOverdriveActive || eatenFood.type == FoodType.SCORE_OVERDRIVE) 2.0f else 1.0f
             val rawPoints = eatenFood.type.basePoints *
                 currentCombo *
-                state.mode.scoreMultiplier *
-                state.difficulty.scoreMultiplier *
+                state.scoreMultiplier *
                 overdriveMult
             val earnedPoints = max(5, rawPoints.roundToInt())
             newScore += earnedPoints
@@ -629,30 +682,41 @@ class SnakeGameEngine(
             pendingGrowth = nextPendingGrowth
         )
 
-        if (remainingFoods.none { it.type == FoodType.CYBER_APPLE }) {
-            val spawnedApple = spawnFoodOfType(intermediateState, FoodType.CYBER_APPLE)
+        // Keep target number of simultaneous Cyber Apples on the grid
+        var appleCount = remainingFoods.count { it.type == FoodType.CYBER_APPLE }
+        val targetApples = state.foodCountMode.appleCount
+        while (appleCount < targetApples) {
+            val spawnedApple = spawnFoodOfType(intermediateState.copy(foods = remainingFoods), FoodType.CYBER_APPLE)
             if (spawnedApple == null) {
-                val victoryScore = intermediateState.score + 1000
-                val victoryState = intermediateState.copy(
-                    status = GameStatus.VICTORY,
-                    deathReason = DeathReason.BOARD_CLEARED,
-                    score = victoryScore,
-                    highScoreForMode = max(intermediateState.highScoreForMode, victoryScore),
-                    isNewHighScore = true
-                )
-                events.add(GameEvent.GameEnded(GameStatus.VICTORY, DeathReason.BOARD_CLEARED))
-                return EngineStepResult(victoryState, events)
+                break
             } else {
                 remainingFoods.add(spawnedApple)
+                appleCount++
             }
         }
+        if (appleCount == 0) {
+            val victoryBonus = (1000f * state.scoreMultiplier).roundToInt().coerceAtLeast(300)
+            val victoryScore = intermediateState.score + victoryBonus
+            val victoryState = intermediateState.copy(
+                status = GameStatus.VICTORY,
+                deathReason = DeathReason.BOARD_CLEARED,
+                score = victoryScore,
+                highScoreForMode = max(intermediateState.highScoreForMode, victoryScore),
+                isNewHighScore = true
+            )
+            events.add(GameEvent.GameEnded(GameStatus.VICTORY, DeathReason.BOARD_CLEARED))
+            return EngineStepResult(victoryState, events)
+        }
 
-        // Spawn bonus Golden Core or Power-Up (excluding CYBER_APPLE and POISON_SKULL from count)
+        // Spawn bonus Golden Core (every 5 apples) or Power-Up according to locked powerUpsMode
         val specialFoodsCount = remainingFoods.count {
             it.type != FoodType.CYBER_APPLE && it.type != FoodType.POISON_SKULL
         }
-        if (specialFoodsCount == 0 && eatenFood?.type == FoodType.CYBER_APPLE) {
-            if (newApplesEaten % 5 == 0) {
+        if (eatenFood?.type == FoodType.CYBER_APPLE) {
+            val hasGolden = remainingFoods.any { it.type == FoodType.GOLDEN_CORE }
+            if (newApplesEaten % 5 == 0 && !hasGolden &&
+                (specialFoodsCount < state.powerUpsMode.maxSpecialFoods || state.powerUpsMode == PowerUpsMode.CLASSIC_NONE)
+            ) {
                 val golden = spawnFoodOfType(
                     intermediateState.copy(foods = remainingFoods),
                     FoodType.GOLDEN_CORE
@@ -661,7 +725,12 @@ class SnakeGameEngine(
                     remainingFoods.add(golden)
                     events.add(GameEvent.BonusFoodSpawned)
                 }
-            } else if (newApplesEaten % 6 == 0 || random.nextFloat() < 0.25f) {
+            } else if (state.powerUpsMode != PowerUpsMode.CLASSIC_NONE &&
+                specialFoodsCount < state.powerUpsMode.maxSpecialFoods &&
+                ((state.powerUpsMode.applesPerGuaranteedSpawn > 0 &&
+                    newApplesEaten % state.powerUpsMode.applesPerGuaranteedSpawn == 0) ||
+                    random.nextFloat() < state.powerUpsMode.spawnChance)
+            ) {
                 val powerUpOptions = buildList {
                     add(FoodType.MAGNET_CORE)
                     add(FoodType.CHRONO_SHARD)
@@ -683,10 +752,10 @@ class SnakeGameEngine(
             }
         }
 
-        // Manage single-instance Poison Skull spawning when enabled
-        if (settings.poisonEnabled) {
+        // Manage Poison Skull spawning up to state.poisonMode.skullCount
+        if (state.poisonMode != PoisonMode.OFF) {
             val poisonCount = remainingFoods.count { it.type == FoodType.POISON_SKULL }
-            if (poisonCount == 0 && nextTick >= updatedNextPoisonTick) {
+            if (poisonCount < state.poisonMode.skullCount && nextTick >= updatedNextPoisonTick) {
                 val spawnedPoison = spawnPoisonSkull(
                     intermediateState.copy(
                         foods = remainingFoods,
@@ -700,7 +769,7 @@ class SnakeGameEngine(
         }
 
         val slowMoActive = updatedBuffs.any { it.type == FoodType.CHRONO_SHARD && it.remainingTicks > 0 }
-        val baseInterval = if (settings.dynamicSpeedScaling) {
+        val baseInterval = if (state.dynamicSpeedScaling) {
             val extraSegments = (updatedSnake.size - 3).coerceAtLeast(0)
             val reduction = (extraSegments / 2) * state.difficulty.speedStepMs
             (state.difficulty.baseTickMs - reduction).coerceAtLeast(state.difficulty.minTickMs)
@@ -796,9 +865,13 @@ class SnakeGameEngine(
     }
 
     fun spawnPoisonSkull(state: GameState): SpawnedFood? {
-        // Enforce at most 1 Poison Skull on the grid at any time
+        if (state.poisonMode == PoisonMode.OFF) return null
+        var existingPoisons = 0
         for (i in 0 until state.foods.size) {
-            if (state.foods[i].type == FoodType.POISON_SKULL) return null
+            if (state.foods[i].type == FoodType.POISON_SKULL) {
+                existingPoisons++
+                if (existingPoisons >= state.poisonMode.skullCount) return null
+            }
         }
 
         val w = state.boardWidth

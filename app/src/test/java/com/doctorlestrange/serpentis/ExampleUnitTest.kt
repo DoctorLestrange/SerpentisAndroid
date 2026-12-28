@@ -6,15 +6,23 @@ import com.doctorlestrange.serpentis.model.ActiveBuff
 import com.doctorlestrange.serpentis.model.AppAccent
 import com.doctorlestrange.serpentis.model.AppThemeMode
 import com.doctorlestrange.serpentis.model.ArenaTheme
+import com.doctorlestrange.serpentis.model.BoardSize
+import com.doctorlestrange.serpentis.model.ControlScheme
 import com.doctorlestrange.serpentis.model.DeathReason
 import com.doctorlestrange.serpentis.model.Difficulty
+import com.doctorlestrange.serpentis.model.DifficultyRating
 import com.doctorlestrange.serpentis.model.Direction
+import com.doctorlestrange.serpentis.model.FoodCountMode
 import com.doctorlestrange.serpentis.model.FoodType
 import com.doctorlestrange.serpentis.model.GameMode
 import com.doctorlestrange.serpentis.model.GameSettings
 import com.doctorlestrange.serpentis.model.GameStatus
 import com.doctorlestrange.serpentis.model.GridPoint
+import com.doctorlestrange.serpentis.model.LabyrinthLayout
+import com.doctorlestrange.serpentis.model.PoisonMode
 import com.doctorlestrange.serpentis.model.PortalPair
+import com.doctorlestrange.serpentis.model.PowerUpsMode
+import com.doctorlestrange.serpentis.model.ScoreMultiplierCalculator
 import com.doctorlestrange.serpentis.model.SnakeSkin
 import com.doctorlestrange.serpentis.model.SpawnedFood
 import com.doctorlestrange.serpentis.ui.theme.buildSerpentisColorScheme
@@ -217,7 +225,7 @@ class ExampleUnitTest {
 
     @Test
     fun `magnet buff pulls non-poison food 1 tile closer per tick within radius and never pulls poison`() {
-        val settings = GameSettings(gameMode = GameMode.CLASSIC, poisonEnabled = true)
+        val settings = GameSettings(gameMode = GameMode.CLASSIC, poisonMode = PoisonMode.SINGLE)
         val base = engine.createNewGame(settings)
         // Snake moves RIGHT from (5,10) -> candidateHead will be (6,10)
         val snake = listOf(GridPoint(5, 10), GridPoint(4, 10), GridPoint(3, 10))
@@ -247,13 +255,13 @@ class ExampleUnitTest {
 
     @Test
     fun `poison skull spawns only when enabled, max 1 on grid, safe from head, relocates on expiry, and kills on contact`() {
-        // 1. When poisonEnabled is false, no poison spawns
-        val disabledSettings = GameSettings(gameMode = GameMode.CLASSIC, poisonEnabled = false)
+        // 1. When poisonMode is OFF, no poison spawns
+        val disabledSettings = GameSettings(gameMode = GameMode.CLASSIC, poisonMode = PoisonMode.OFF)
         val disabledState = engine.createNewGame(disabledSettings)
         assertNull(disabledState.foods.firstOrNull { it.type == FoodType.POISON_SKULL })
 
-        // 2. When poisonEnabled is true, exactly 1 poison spawns at a safe distance from head
-        val enabledSettings = GameSettings(gameMode = GameMode.CLASSIC, poisonEnabled = true)
+        // 2. When poisonMode is SINGLE, exactly 1 poison spawns at a safe distance from head
+        val enabledSettings = GameSettings(gameMode = GameMode.CLASSIC, poisonMode = PoisonMode.SINGLE)
         val enabledState = engine.createNewGame(enabledSettings).copy(status = GameStatus.RUNNING)
         val poisons = enabledState.foods.filter { it.type == FoodType.POISON_SKULL }
         assertEquals(1, poisons.size)
@@ -298,7 +306,7 @@ class ExampleUnitTest {
 
     @Test
     fun `collecting magnet core activates magnet buff and phase ghost protects against poison skull`() {
-        val settings = GameSettings(gameMode = GameMode.CLASSIC, poisonEnabled = true)
+        val settings = GameSettings(gameMode = GameMode.CLASSIC, poisonMode = PoisonMode.SINGLE)
         val base = engine.createNewGame(settings)
         val snake = listOf(GridPoint(5, 10), GridPoint(4, 10), GridPoint(3, 10))
         // Place MAGNET_CORE directly ahead at (6,10) and CYBER_APPLE at (9,10)
@@ -464,5 +472,167 @@ class ExampleUnitTest {
         assertEquals(GameStatus.GAME_OVER, outcome.state.status)
         assertEquals(DeathReason.SELF_COLLISION, outcome.state.deathReason)
         assertFalse(outcome.events.any { it is com.doctorlestrange.serpentis.engine.GameEvent.PortalWarped })
+    }
+
+    @Test
+    fun `default settings produce exact 1_00x Standard multiplier and visuals never affect score`() {
+        val defaults = GameSettings()
+        val baseline = ScoreMultiplierCalculator.calculate(defaults)
+        assertEquals(1.00f, baseline.totalMultiplier, 0.001f)
+        assertEquals(DifficultyRating.STANDARD, baseline.rating)
+
+        // Changing strictly non-difficulty settings must NOT change the multiplier
+        val tweakedVisuals = defaults.copy(
+            showGridLines = false,
+            smoothMovement = false,
+            swipeSensitivity = 1.45f,
+            controlScheme = ControlScheme.SWIPE_ONLY,
+            soundEnabled = false,
+            hapticsEnabled = false,
+            appThemeMode = AppThemeMode.AMOLED_BLACK,
+            appAccent = AppAccent.CRIMSON_CORAL,
+            useDynamicColors = true,
+            snakeSkin = SnakeSkin.SOLAR_FLARE,
+            arenaTheme = ArenaTheme.NOKIA_LCD
+        )
+        val tweakedResult = ScoreMultiplierCalculator.calculate(tweakedVisuals)
+        assertEquals(baseline.totalMultiplier, tweakedResult.totalMultiplier, 0.0001f)
+    }
+
+    @Test
+    fun `every difficulty modifier scales multiplier monotonically and respects bounds`() {
+        // Arena modes
+        assertTrue(GameMode.ZEN.scoreMultiplier < GameMode.CLASSIC.scoreMultiplier)
+        assertTrue(GameMode.CLASSIC.scoreMultiplier < GameMode.PORTAL_FLUX.scoreMultiplier)
+        assertTrue(GameMode.PORTAL_FLUX.scoreMultiplier < GameMode.TIME_BLITZ.scoreMultiplier)
+        assertTrue(GameMode.TIME_BLITZ.scoreMultiplier < GameMode.LABYRINTH.scoreMultiplier)
+
+        // Labyrinth layouts only apply in LABYRINTH mode
+        val nonLabA = ScoreMultiplierCalculator.calculate(GameSettings(gameMode = GameMode.CLASSIC, labyrinthLayout = LabyrinthLayout.CORNER_BUNKERS)).totalMultiplier
+        val nonLabB = ScoreMultiplierCalculator.calculate(GameSettings(gameMode = GameMode.CLASSIC, labyrinthLayout = LabyrinthLayout.CENTRAL_VAULT)).totalMultiplier
+        assertEquals(nonLabA, nonLabB, 0.0001f)
+
+        val labA = ScoreMultiplierCalculator.calculate(GameSettings(gameMode = GameMode.LABYRINTH, labyrinthLayout = LabyrinthLayout.CORNER_BUNKERS)).totalMultiplier
+        val labB = ScoreMultiplierCalculator.calculate(GameSettings(gameMode = GameMode.LABYRINTH, labyrinthLayout = LabyrinthLayout.CENTRAL_VAULT)).totalMultiplier
+        assertTrue(labB > labA)
+
+        // Speed tiers
+        assertTrue(Difficulty.CHILL.scoreMultiplier < Difficulty.ARCADE.scoreMultiplier)
+        assertTrue(Difficulty.ARCADE.scoreMultiplier < Difficulty.HYPER.scoreMultiplier)
+        assertTrue(Difficulty.HYPER.scoreMultiplier < Difficulty.OVERCLOCKED.scoreMultiplier)
+
+        // Dynamic speed scaling
+        val scalingOn = ScoreMultiplierCalculator.calculate(GameSettings(dynamicSpeedScaling = true)).totalMultiplier
+        val scalingOff = ScoreMultiplierCalculator.calculate(GameSettings(dynamicSpeedScaling = false)).totalMultiplier
+        assertTrue(scalingOn > scalingOff)
+
+        // Play area
+        val compact = ScoreMultiplierCalculator.computeAreaMultiplier(BoardSize.COMPACT.columns, BoardSize.COMPACT.rows)
+        val standard = ScoreMultiplierCalculator.computeAreaMultiplier(BoardSize.STANDARD.columns, BoardSize.STANDARD.rows)
+        val expansive = ScoreMultiplierCalculator.computeAreaMultiplier(BoardSize.EXPANSIVE.columns, BoardSize.EXPANSIVE.rows)
+        assertTrue(compact > standard && standard > expansive)
+        assertEquals(1.00f, standard, 0.001f)
+        assertEquals(ScoreMultiplierCalculator.MAX_AREA_MULTIPLIER, ScoreMultiplierCalculator.computeAreaMultiplier(10, 10), 0.001f)
+        assertEquals(ScoreMultiplierCalculator.MIN_AREA_MULTIPLIER, ScoreMultiplierCalculator.computeAreaMultiplier(48, 48), 0.001f)
+
+        // Poison, power-ups, simultaneous apples
+        assertTrue(PoisonMode.OFF.scoreMultiplier < PoisonMode.SINGLE.scoreMultiplier)
+        assertTrue(PoisonMode.SINGLE.scoreMultiplier < PoisonMode.DOUBLE.scoreMultiplier)
+        assertTrue(PoisonMode.DOUBLE.scoreMultiplier < PoisonMode.TRIPLE.scoreMultiplier)
+        assertTrue(PowerUpsMode.CLASSIC_NONE.scoreMultiplier > PowerUpsMode.STANDARD.scoreMultiplier)
+        assertTrue(PowerUpsMode.STANDARD.scoreMultiplier > PowerUpsMode.ABUNDANT.scoreMultiplier)
+        assertTrue(FoodCountMode.ONE.scoreMultiplier > FoodCountMode.TWO.scoreMultiplier)
+        assertTrue(FoodCountMode.TWO.scoreMultiplier > FoodCountMode.THREE.scoreMultiplier)
+
+        // Overall bounds clamping
+        val easiest = ScoreMultiplierCalculator.calculate(
+            GameSettings(
+                gameMode = GameMode.ZEN,
+                difficulty = Difficulty.CHILL,
+                dynamicSpeedScaling = false,
+                poisonMode = PoisonMode.OFF,
+                powerUpsMode = PowerUpsMode.ABUNDANT,
+                foodCountMode = FoodCountMode.THREE
+            ),
+            boardWidth = 48,
+            boardHeight = 48
+        )
+        assertTrue(easiest.totalMultiplier >= ScoreMultiplierCalculator.MIN_TOTAL_MULTIPLIER)
+        assertEquals(DifficultyRating.RELAXED, easiest.rating)
+
+        val hardest = ScoreMultiplierCalculator.calculate(
+            GameSettings(
+                gameMode = GameMode.LABYRINTH,
+                labyrinthLayout = LabyrinthLayout.CENTRAL_VAULT,
+                difficulty = Difficulty.OVERCLOCKED,
+                dynamicSpeedScaling = true,
+                boardSize = BoardSize.COMPACT,
+                poisonMode = PoisonMode.TRIPLE,
+                powerUpsMode = PowerUpsMode.CLASSIC_NONE,
+                foodCountMode = FoodCountMode.ONE
+            )
+        )
+        assertTrue(hardest.totalMultiplier <= ScoreMultiplierCalculator.MAX_TOTAL_MULTIPLIER)
+        assertEquals(DifficultyRating.EXTREME, hardest.rating)
+    }
+
+    @Test
+    fun `engine enforces multi-poison, multi-apple, no-powerup mode, and locked score multiplier`() {
+        val customSettings = GameSettings(
+            gameMode = GameMode.CLASSIC,
+            difficulty = Difficulty.HYPER,
+            boardSize = BoardSize.COMPACT,
+            poisonMode = PoisonMode.TRIPLE,
+            powerUpsMode = PowerUpsMode.CLASSIC_NONE,
+            foodCountMode = FoodCountMode.THREE
+        )
+        var state = engine.createNewGame(customSettings).copy(status = GameStatus.RUNNING)
+        assertEquals(3, state.foods.count { it.type == FoodType.CYBER_APPLE })
+        assertEquals(3, state.foods.count { it.type == FoodType.POISON_SKULL })
+        assertTrue(state.scoreMultiplier > 2.0f)
+
+        // Verify distinct positions
+        assertEquals(state.foods.size, state.foods.map { it.position }.distinct().size)
+
+        // Place an apple directly ahead and eat it -> earned points must reflect locked scoreMultiplier
+        val head = state.snake.first()
+        val applePos = head.step(state.direction)
+        val stateReadyToEat = state.copy(
+            foods = state.foods.filterNot { it.type == FoodType.CYBER_APPLE } +
+                SpawnedFood(900L, applePos, FoodType.CYBER_APPLE, 0, null) +
+                SpawnedFood(901L, GridPoint(1, 1), FoodType.CYBER_APPLE, 0, null) +
+                SpawnedFood(902L, GridPoint(2, 1), FoodType.CYBER_APPLE, 0, null)
+        )
+        val outcome = engine.stepTick(stateReadyToEat, customSettings)
+        val expectedPoints = kotlin.math.max(5, kotlin.math.round(FoodType.CYBER_APPLE.basePoints * state.scoreMultiplier).toInt())
+        assertEquals(expectedPoints, outcome.state.score)
+        assertEquals(3, outcome.state.foods.count { it.type == FoodType.CYBER_APPLE })
+
+        // Eat 12 apples in CLASSIC_NONE -> zero utility power-ups spawn (only CYBER_APPLE, GOLDEN_CORE, POISON_SKULL)
+        state = outcome.state
+        repeat(12) {
+            val h = state.snake.first()
+            val target = h.step(state.direction)
+            val safe = state.copy(
+                snake = listOf(h, h.step(Direction.LEFT), h.step(Direction.LEFT).step(Direction.LEFT)),
+                direction = Direction.RIGHT,
+                foods = listOf(
+                    SpawnedFood(1000L + it, target, FoodType.CYBER_APPLE, state.currentTick, null)
+                )
+            )
+            state = engine.stepTick(safe, customSettings).state
+            assertTrue(
+                "No utility power-ups may spawn in CLASSIC_NONE",
+                state.foods.none { f ->
+                    f.type in listOf(
+                        FoodType.MAGNET_CORE,
+                        FoodType.CHRONO_SHARD,
+                        FoodType.PHASE_GHOST,
+                        FoodType.SCORE_OVERDRIVE,
+                        FoodType.SHRINK_CAPSULE
+                    )
+                }
+            )
+        }
     }
 }
