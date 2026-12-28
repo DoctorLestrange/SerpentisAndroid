@@ -4,6 +4,45 @@ All notable changes to **Serpentis** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-28
+
+Major scoring overhaul, Home Customize popup, AMOLED pure black themes, low-end performance optimizations, and full production-readiness audit.
+
+### Added
+- **Multi-Factor Difficulty Scoring System (`ScoreMultiplierCalculator`)**:
+  - Every gameplay-difficulty setting now contributes fairly to the run's score multiplier (`0.30×`–`6.00×`, default baseline `1.00×` *Standard*): Arena mode, Labyrinth sector layout, speed tier, dynamic speed scaling, actual board cell area, poison skull count (`0`–`3`), power-up availability (*None*, *Standard*, *Frequent*), and simultaneous Cyber Apples (`1`–`3`).
+  - Purely visual and comfort settings (grid lines, smooth interpolation, controls, audio, haptics, themes, skins) never affect the score multiplier.
+  - Added `DifficultyRating` tiers (*Relaxed*, *Standard*, *Challenging*, *Hard*, *Brutal*, *Extreme*) and applied locked multipliers consistently across food, portals, and victory bonuses.
+- **Arcade → Customize Difficulty Popup**:
+  - Added a compact Difficulty & Multiplier summary bar on the Home screen that opens `CustomizeDifficultyDialog` with a pinned live rating/multiplier header, progress meter, per-factor breakdown chips, and **Reset 1.00×**.
+  - Moved dynamic speed scaling, poison skulls, power-up availability, apple count, board size, and full-area play grid out of **Settings** and **Workshop** into **Arcade → Customize** to keep every screen focused and uncluttered.
+  - Displayed the locked run multiplier and multi-skull badge across the Ready overlay, HUD ambient strip, Pause/Summary overlays, Home saved-run banner, and Records leaderboard cards.
+- **Independent AMOLED Pure Black Themes**:
+  - Added `AppThemeMode.AMOLED_BLACK` (pure `#000000` background & surface with subtle card/border contrast, preserved even when Material You dynamic colors are enabled) and `ArenaTheme.AMOLED_PURE_BLACK` separately so either can be toggled independently.
+- **Expanded Verification Suite**:
+  - Added `DatabaseAndRepositoryTest` covering raw SQLite `v1 → v2 → v3` Room migration, legacy poison inference, corrupted save sanitization, and session-generation save/clear race protection.
+  - Added unit tests covering multi-factor multiplier bounds and monotonicity, non-difficulty exclusion, multi-poison/multi-apple/no-powerup enforcement, labyrinth obstacle/portal invariants across `10×10`–`48×48` and rectangular grids, extreme aspect-ratio clamping, and resize poison cleanup.
+
+### Changed
+- **Room Database v3 (`MIGRATION_2_3`) & Locked Run Rules**:
+  - Persisted `scoreMultiplier` and `difficultyRating` on `RunRecordEntity`, plus `dynamicSpeedScaling`, `poisonModeName`, `powerUpsModeName`, and `foodCountModeName` on `SavedGameEntity`.
+  - Locked gameplay rules and multiplier onto `GameState` when a run begins so mid-run setting changes on Home never mutate an active or saved run.
+  - Added smooth migration from legacy boolean `poisonEnabled` in `SharedPreferences` to `PoisonMode`.
+- **Low-End Device Rendering & Engine Optimizations**:
+  - Cached the entire static arena layer (gradient background, grid/LCD cells, portal tethers/nodes, obstacles, and border) into a reused offscreen `ImageBitmap` with direct-draw fallback, gating `PHASE_GHOST` invalidation on `obstacles.isNotEmpty()`.
+  - Pre-built the 12-dash Flux Magnet ring `Path`, collapsed collinear straight snake spans into single `drawRoundRect` calls (~50% fewer GPU shaders), and replaced `BoxWithConstraints` (`SubcomposeLayout`) with single-pass `Modifier.aspectFit`.
+  - Eliminated per-tick allocations in `SnakeGameEngine` (`dropLast(1)` index loops, pre-sized `ArrayList`, fast-path empty buffs/bursts/magnet checks, and reusable `BooleanArray` occupancy mask with reservoir sampling).
+  - Isolated per-tick `gameState`/`tickClock` updates in `ArenaRoute` and Records flows in `RecordsRoute`, annotated models with `@Immutable`, and kept `pendingTurnQueue` internal in `GameViewModel` so buffered turns trigger zero Compose recompositions.
+  - Moved `SoundPool.play()` off the UI thread onto the background scope alongside haptics.
+
+### Fixed
+- **Save / Clear / Completion Race Conditions**: Guarded `recordCompletedRun`, `saveActiveGame`, `clearSavedGame`, and `clearRunHistory` with a `Mutex` and monotonic session generations so late completions or stale pause saves cannot overwrite or wipe newer paused runs, and achievement updates run atomically.
+- **Locked Run Resize & Arena Distortion Bugs**: Fixed `onPlayAreaSizeChanged` resizing locked non-`READY` square runs on initial measure, derived orientation-flip targets from active run dimensions, cleared `pendingTurnQueue` on pause, and derived Arena padding/`fullAreaGrid` rendering from `boardWidth != boardHeight` so square saved runs never stretch.
+- **Legacy Save & Decoder Hardening**: Inferred `PoisonMode.SINGLE` on v2→v3 upgraded saves containing a poison skull, rejected self-loop portals (`entryA == entryB`), clamped negative `spawnedAtTick` and invalid buff durations, and cleared out-of-bounds `lastPoisonPosition` on resize.
+- **Audio, Haptics & Input Reliability**: Synchronized `SoundPool` load/play/release with a lock, wrote synthesized WAV cache files atomically via temp file + rename, checked `Vibrator.hasAmplitudeControl()` on API 26+, rounded static bitmap cache dimensions, and fixed potentially stuck pressed control states using `rememberUpdatedState` + `pointerInput(Unit)` + `finally`.
+- **Narrow-Screen, Landscape & Navigation Polish**: Reflowed `RunRecordItemCard` with `weight(1f)` + `FlowRow`, stacked `SavedRunCard` action buttons below summary text, moved `CustomizeDifficultyDialog` factor chips into the scroll body for short landscape viewports, matched `NavigationRailItem` colors with `NavigationBarItem`, added single-line ellipsis guards to nav labels, and set `NavigationBar` `tonalElevation = 0.dp` for true AMOLED black.
+- **Lint & Maintenance Cleanup**: Removed redundant `android:label` on `MainActivity`, removed unused string resources (`resume_saved_run`, `toggle_full_area_grid`, `toggle_poison_hazard`), removed unused DAO/Repository methods (`getAllRunsSortedByScore`, `getAllRunsRecent`, `computeCareerStats`), and switched `updateSettings` to `MutableStateFlow.update`.
+
 ## [0.2.0] - 2026-12-27
 
 Major performance, high-refresh-rate rendering, low-latency audio, and UX release.
