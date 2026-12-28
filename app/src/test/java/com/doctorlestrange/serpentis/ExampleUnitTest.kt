@@ -635,4 +635,51 @@ class ExampleUnitTest {
             )
         }
     }
+
+    @Test
+    fun `labyrinth obstacles and portals stay valid across minimum, standard, rectangular, and max grid sizes`() {
+        val sizes = listOf(10 to 10, 15 to 15, 20 to 20, 24 to 24, 48 to 48, 15 to 32, 32 to 15)
+        for ((w, h) in sizes) {
+            val cx = w / 2
+            val cy = h / 2
+            val safeZone = buildSet {
+                for (dx in -4..5) {
+                    for (dy in -1..1) {
+                        add(GridPoint(cx + dx, cy + dy))
+                    }
+                }
+            }
+            for (layout in LabyrinthLayout.entries) {
+                val obstacles = SnakeGameEngine.generateObstacles(w, h, layout, safeZone)
+                assertTrue("Obstacles must stay inside ${w}x${h}", obstacles.all { it.isInside(w, h) })
+                assertTrue("Obstacles must never overlap safeZone on ${w}x${h}", obstacles.none { it in safeZone })
+
+                val portals = SnakeGameEngine.generatePortals(w, h, obstacles, safeZone)
+                for (p in portals) {
+                    assertTrue(p.entryA.isInside(w, h) && p.entryB.isInside(w, h))
+                    assertNotEquals(p.entryA, p.entryB)
+                    assertFalse(p.entryA in obstacles || p.entryB in obstacles)
+                    assertFalse(p.entryA in safeZone || p.entryB in safeZone)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `computeFullAreaDimensions handles extreme aspect ratios and resize clears out-of-bounds poison`() {
+        val (narrowW, narrowH) = SnakeGameEngine.computeFullAreaDimensions(BoardSize.STANDARD, 100, 10_000)
+        assertTrue(narrowW in 10..48 && narrowH in 10..48)
+        val (wideW, wideH) = SnakeGameEngine.computeFullAreaDimensions(BoardSize.STANDARD, 10_000, 100)
+        assertTrue(wideW in 10..48 && wideH in 10..48)
+
+        val settings = GameSettings(gameMode = GameMode.CLASSIC, poisonMode = PoisonMode.SINGLE, foodCountMode = FoodCountMode.TWO)
+        val initial = engine.createNewGame(settings, overrideWidth = 24, overrideHeight = 24).copy(
+            status = GameStatus.PAUSED,
+            lastPoisonPosition = GridPoint(23, 23)
+        )
+        val resized = engine.resizeBoardPreservingState(initial, settings, newWidth = 15, newHeight = 15)
+        assertNull(resized.lastPoisonPosition)
+        assertEquals(2, resized.foods.count { it.type == FoodType.CYBER_APPLE })
+        assertEquals(1, resized.foods.count { it.type == FoodType.POISON_SKULL })
+    }
 }
