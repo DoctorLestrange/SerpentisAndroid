@@ -34,6 +34,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.max
 
 @Immutable
@@ -54,6 +58,10 @@ class GameRepository(
 ) {
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences("serpentis_prefs", Context.MODE_PRIVATE)
+
+    private val persistenceMutex = Mutex()
+    private val currentGeneration = AtomicLong(1L)
+    private var lastPersistedGeneration: Long = 0L
 
     private val _settingsFlow = MutableStateFlow(loadSettingsFromPrefs())
     val settingsFlow: StateFlow<GameSettings> = _settingsFlow.asStateFlow()
@@ -97,11 +105,17 @@ class GameRepository(
         }
     }
 
+    fun currentGenerationValue(): Long = currentGeneration.get()
+
+    fun beginNewSessionGeneration(): Long = currentGeneration.incrementAndGet()
+
     fun updateSettings(transform: (GameSettings) -> GameSettings): GameSettings {
-        val updated = transform(_settingsFlow.value)
-        _settingsFlow.value = updated
-        saveSettingsToPrefs(updated)
-        return updated
+        var result = _settingsFlow.value
+        _settingsFlow.update { current ->
+            transform(current).also { result = it }
+        }
+        saveSettingsToPrefs(result)
+        return result
     }
 
     fun resetSettingsToDefaults(): GameSettings {
@@ -111,7 +125,11 @@ class GameRepository(
         return defaults
     }
 
-    suspend fun recordCompletedRun(state: GameState, settings: GameSettings) {
+    suspend fun recordCompletedRun(
+        state: GameState,
+        settings: GameSettings,
+        runGeneration: Long? = null
+    ) = persistenceMutex.withLock {
         val resolvedBoardSize = BoardSize.fromDimensions(state.boardWidth, state.boardHeight)
         val rating = ScoreMultiplierCalculator.ratingForMultiplier(state.scoreMultiplier)
         val record = RunRecordEntity(
@@ -133,13 +151,19 @@ class GameRepository(
             difficultyRating = rating.title
         )
         gameDao.insertRunRecord(record)
-        gameDao.clearSavedGame()
         evaluateAchievementsOnRunEnd(state)
+        // Never wipe a newer paused run's save if this completion coroutine finishes late
+        if (runGeneration == null || (lastPersistedGeneration <= runGeneration && currentGeneration.get() <= runGeneration)) {
+            gameDao.clearSavedGame()
+            lastPersistedGeneration = 0L
+        }
     }
 
-    suspend fun saveActiveGame(state: GameState) {
-        if (state.status != GameStatus.RUNNING && state.status != GameStatus.PAUSED) return
-        if (state.snake.size < 2) return
+    suspend fun saveActiveGame(state: GameState, runGeneration: Long? = null) = persistenceMutex.withLock {
+        if (state.status != GameStatus.RUNNING && state.status != GameStatus.PAUSED) return@withLock
+        if (state.snake.size < 2) return@withLock
+        // Drop stale pause saves from a run that was already restarted, resumed, or discarded
+        if (runGeneration != null && runGeneration < currentGeneration.get()) return@withLock
 
         val entity = SavedGameEntity(
             slotId = 1,
@@ -175,13 +199,17 @@ class GameRepository(
             foodCountModeName = state.foodCountMode.name
         )
         gameDao.upsertSavedGame(entity)
+        lastPersistedGeneration = runGeneration ?: currentGeneration.get()
     }
 
-    suspend fun clearSavedGame() {
-        gameDao.clearSavedGame()
+    suspend fun clearSavedGame(maxGeneration: Long? = null) = persistenceMutex.withLock {
+        if (maxGeneration == null || lastPersistedGeneration <= maxGeneration) {
+            gameDao.clearSavedGame()
+            lastPersistedGeneration = 0L
+        }
     }
 
-    suspend fun clearRunHistory() {
+    suspend fun clearRunHistory() = persistenceMutex.withLock {
         gameDao.clearAllRuns()
     }
 
@@ -213,10 +241,12 @@ class GameRepository(
         val lastPoisonPos = decodePoints(saved.lastPoisonEncoded)
             .firstOrNull { it.isInside(width, height) }
         val poisonFromSave = runCatching { PoisonMode.valueOf(saved.poisonModeName) }.getOrNull()
-        val restoredPoisonMode = poisonFromSave ?: if (foods.any { it.type == FoodType.POISON_SKULL }) {
-            PoisonMode.SINGLE
-        } else {
-            PoisonMode.OFF
+        val hasSavedPoison = foods.any { it.type == FoodType.POISON_SKULL }
+        val restoredPoisonMode = when {
+            poisonFromSave == null -> if (hasSavedPoison) PoisonMode.SINGLE else PoisonMode.OFF
+            // Preserve poison skulls on v2 -> v3 upgraded saves where poisonModeName defaulted to 'OFF'
+            poisonFromSave == PoisonMode.OFF && hasSavedPoison -> PoisonMode.SINGLE
+            else -> poisonFromSave
         }
         val restoredPowerUpsMode = runCatching { PowerUpsMode.valueOf(saved.powerUpsModeName) }
             .getOrDefault(PowerUpsMode.STANDARD)
@@ -405,23 +435,6 @@ class GameRepository(
     }
 
     companion object {
-        fun computeCareerStats(runs: List<RunRecordEntity>): CareerStats {
-            if (runs.isEmpty()) return CareerStats()
-            val byMode = GameMode.entries.associateWith { mode ->
-                runs.filter { it.gameMode == mode.name }.maxOfOrNull { it.score } ?: 0
-            }
-            return CareerStats(
-                totalRuns = runs.size,
-                bestScoreOverall = runs.maxOfOrNull { it.score } ?: 0,
-                totalApplesEaten = runs.sumOf { it.applesEaten },
-                totalGoldenEaten = runs.sumOf { it.goldenEaten },
-                longestSnakeEver = runs.maxOfOrNull { it.finalLength } ?: 3,
-                highestComboEver = runs.maxOfOrNull { it.maxCombo } ?: 1,
-                totalPlayTimeMillis = runs.sumOf { it.durationMillis },
-                highScoreByMode = byMode
-            )
-        }
-
         private fun encodePoints(points: Collection<GridPoint>): String =
             points.joinToString(";") { "${it.x},${it.y}" }
 
@@ -453,7 +466,9 @@ class GameRepository(
                     val bx = parts[3].toIntOrNull() ?: return@mapNotNull null
                     val by = parts[4].toIntOrNull() ?: return@mapNotNull null
                     val color = parts[5].toLongOrNull() ?: return@mapNotNull null
-                    PortalPair(id, GridPoint(ax, ay), GridPoint(bx, by), color)
+                    val entryA = GridPoint(ax, ay)
+                    val entryB = GridPoint(bx, by)
+                    if (entryA == entryB) null else PortalPair(id, entryA, entryB, color)
                 } else null
             }
         }
@@ -472,7 +487,7 @@ class GameRepository(
                     val x = parts[1].toIntOrNull() ?: return@mapNotNull null
                     val y = parts[2].toIntOrNull() ?: return@mapNotNull null
                     val type = runCatching { FoodType.valueOf(parts[3]) }.getOrNull() ?: return@mapNotNull null
-                    val spawnTick = parts[4].toIntOrNull() ?: 0
+                    val spawnTick = (parts[4].toIntOrNull() ?: 0).coerceAtLeast(0)
                     val expRaw = parts[5].toIntOrNull() ?: -1
                     SpawnedFood(id, GridPoint(x, y), type, spawnTick, if (expRaw >= 0) expRaw else null)
                 } else null
@@ -492,7 +507,8 @@ class GameRepository(
                     val type = runCatching { FoodType.valueOf(parts[0]) }.getOrNull() ?: return@mapNotNull null
                     val rem = parts[1].toIntOrNull() ?: return@mapNotNull null
                     val tot = parts[2].toIntOrNull() ?: return@mapNotNull null
-                    ActiveBuff(type, rem, tot)
+                    if (rem <= 0 || tot <= 0) return@mapNotNull null
+                    ActiveBuff(type, rem.coerceAtMost(tot), tot)
                 } else null
             }
         }

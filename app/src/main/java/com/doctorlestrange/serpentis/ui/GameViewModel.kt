@@ -114,6 +114,7 @@ class GameViewModel(
     private var tickSequence: Long = 0L
     private var pendingTurnQueue: List<Direction> = emptyList()
     private var gameLoopJob: Job? = null
+    private var activeRunGeneration: Long = repository.currentGenerationValue()
 
     init {
         viewModelScope.launch {
@@ -166,23 +167,43 @@ class GameViewModel(
         if (changed) {
             _previewGridDimensions.value = resolveTargetGridDimensions(settings.value)
         }
-        if (changed && settings.value.fullAreaGrid) {
-            val current = _gameState.value
-            val isOrientationFlip = prevW > 0 && prevH > 0 && (widthPx > heightPx) != (prevW > prevH)
-            val isInitialMeasure = prevW == 0 || prevH == 0
-            // Never alter grid row/column count during an active/paused run unless initial measure or screen rotation
-            if (current.status == GameStatus.READY || isInitialMeasure || isOrientationFlip) {
-                val (targetCols, targetRows) = resolveTargetGridDimensions(settings.value)
-                if (current.boardWidth != targetCols || current.boardHeight != targetRows) {
-                    val resized = engine.resizeBoardPreservingState(
-                        state = current.copy(queuedDirections = pendingTurnQueue),
-                        settings = settings.value,
-                        newWidth = targetCols,
-                        newHeight = targetRows
-                    )
-                    pendingTurnQueue = resized.queuedDirections
-                    _gameState.value = resized
-                }
+        if (!changed) return
+
+        val current = _gameState.value
+        val isOrientationFlip = prevW > 0 && prevH > 0 && (widthPx > heightPx) != (prevW > prevH)
+        if (current.status == GameStatus.READY && settings.value.fullAreaGrid) {
+            val (targetCols, targetRows) = resolveTargetGridDimensions(settings.value)
+            if (current.boardWidth != targetCols || current.boardHeight != targetRows) {
+                val resized = engine.resizeBoardPreservingState(
+                    state = current.copy(queuedDirections = pendingTurnQueue),
+                    settings = settings.value,
+                    newWidth = targetCols,
+                    newHeight = targetRows
+                )
+                pendingTurnQueue = resized.queuedDirections
+                _gameState.value = resized
+            }
+        } else if ((current.status == GameStatus.RUNNING || current.status == GameStatus.PAUSED) &&
+            current.boardWidth != current.boardHeight &&
+            isOrientationFlip
+        ) {
+            // Only adapt active/paused runs that are already non-square full-area runs,
+            // deriving their base density from the run's own dimensions rather than Home settings.
+            val activeBaseSize = BoardSize.fromDimensions(current.boardWidth, current.boardHeight)
+            val (targetCols, targetRows) = SnakeGameEngine.computeFullAreaDimensions(
+                baseBoardSize = activeBaseSize,
+                areaWidthPx = widthPx,
+                areaHeightPx = heightPx
+            )
+            if (current.boardWidth != targetCols || current.boardHeight != targetRows) {
+                val resized = engine.resizeBoardPreservingState(
+                    state = current.copy(queuedDirections = pendingTurnQueue),
+                    settings = settings.value,
+                    newWidth = targetCols,
+                    newHeight = targetRows
+                )
+                pendingTurnQueue = resized.queuedDirections
+                _gameState.value = resized
             }
         }
     }
@@ -208,9 +229,11 @@ class GameViewModel(
         clearExistingSave: Boolean = false
     ) {
         gameLoopJob?.cancel()
+        val prevGen = activeRunGeneration
+        activeRunGeneration = repository.beginNewSessionGeneration()
         if (clearExistingSave) {
             viewModelScope.launch {
-                repository.clearSavedGame()
+                repository.clearSavedGame(maxGeneration = prevGen)
             }
         }
         val updatedSettings = repository.updateSettings { current ->
@@ -270,21 +293,25 @@ class GameViewModel(
 
     fun pauseGame() {
         gameLoopJob?.cancel()
+        pendingTurnQueue = emptyList()
         val current = _gameState.value
         if (current.status == GameStatus.RUNNING) {
-            val paused = current.copy(status = GameStatus.PAUSED)
+            val paused = current.copy(status = GameStatus.PAUSED, queuedDirections = emptyList())
+            val pauseGen = activeRunGeneration
             _gameState.value = paused
             resetTickClock(paused.currentTickIntervalMs)
             viewModelScope.launch {
-                repository.saveActiveGame(paused)
+                repository.saveActiveGame(paused, runGeneration = pauseGen)
             }
         }
     }
 
     fun discardCurrentAndExitToHome() {
         gameLoopJob?.cancel()
+        val prevGen = activeRunGeneration
+        activeRunGeneration = repository.beginNewSessionGeneration()
         viewModelScope.launch {
-            repository.clearSavedGame()
+            repository.clearSavedGame(maxGeneration = prevGen)
         }
         val currentSettings = settings.value
         val modeHighScore = careerStats.value.highScoreByMode[currentSettings.gameMode] ?: 0
@@ -311,6 +338,7 @@ class GameViewModel(
 
         val isNonSquare = restored.boardWidth != restored.boardHeight
         // Keep user's Home preset intact; the resumed GameState carries its own locked rules & multiplier
+        activeRunGeneration = repository.beginNewSessionGeneration()
         pendingTurnQueue = emptyList()
         _gameState.value = restored
         resetTickClock(restored.currentTickIntervalMs)
@@ -419,8 +447,9 @@ class GameViewModel(
                     } else {
                         feedbackManager.onGameOver(sfx, haptics)
                     }
+                    val endedGen = activeRunGeneration
                     viewModelScope.launch {
-                        repository.recordCompletedRun(result.state, currentSettings)
+                        repository.recordCompletedRun(result.state, currentSettings, runGeneration = endedGen)
                     }
                 }
             }

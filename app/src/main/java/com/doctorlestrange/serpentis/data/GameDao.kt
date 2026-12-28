@@ -54,12 +54,6 @@ interface GameDao {
     @Query("SELECT gameMode, COALESCE(MAX(score), 0) AS bestScore FROM run_records GROUP BY gameMode")
     fun getHighScoresByModeFlow(): Flow<List<ModeHighScoreRow>>
 
-    @Query("SELECT * FROM run_records ORDER BY score DESC, timestamp DESC")
-    fun getAllRunsSortedByScore(): Flow<List<RunRecordEntity>>
-
-    @Query("SELECT * FROM run_records ORDER BY timestamp DESC")
-    fun getAllRunsRecent(): Flow<List<RunRecordEntity>>
-
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertRunRecord(record: RunRecordEntity)
 

@@ -281,6 +281,7 @@ class SnakeGameEngine(
             obstacles = obstacles,
             portals = portals,
             foods = validFoods,
+            lastPoisonPosition = state.lastPoisonPosition?.takeIf { it.isInside(targetW, targetH) },
             comboWindowTicks = max(targetW, targetH) + 2
         )
 
