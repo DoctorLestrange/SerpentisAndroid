@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.layout
@@ -135,6 +136,11 @@ private class BoardDrawCache {
     val magnetDashPath = Path()
     var drawXs = FloatArray(32)
     var drawYs = FloatArray(32)
+    var wrapOutXs = FloatArray(32)
+    var wrapOutYs = FloatArray(32)
+    var wrapDirs = IntArray(32)
+    var segScales = FloatArray(32)
+    var segAlphas = FloatArray(32)
 
     fun ensureCellMetrics(cellMin: Float) {
         if (cachedCellMin == cellMin) return
@@ -256,6 +262,11 @@ private class BoardDrawCache {
             val newCap = max(size, drawXs.size * 2)
             drawXs = FloatArray(newCap)
             drawYs = FloatArray(newCap)
+            wrapOutXs = FloatArray(newCap)
+            wrapOutYs = FloatArray(newCap)
+            wrapDirs = IntArray(newCap)
+            segScales = FloatArray(newCap)
+            segAlphas = FloatArray(newCap)
         }
     }
 
@@ -645,13 +656,76 @@ fun SnakeBoardCanvas(
             drawCache.ensureCoordCapacity(snakeSize)
             val drawXs = drawCache.drawXs
             val drawYs = drawCache.drawYs
+            val wrapOutXs = drawCache.wrapOutXs
+            val wrapOutYs = drawCache.wrapOutYs
+            val wrapDirs = drawCache.wrapDirs
+            val segScales = drawCache.segScales
+            val segAlphas = drawCache.segAlphas
+            var hasEdgeWrap = false
             for (i in 0 until snakeSize) {
                 val currPt = snake[i]
                 val prevPt = if (i < prevSnake.size) prevSnake[i] else currPt
-                if (currPt.manhattanTo(prevPt) <= 1) {
+                val dist = currPt.manhattanTo(prevPt)
+                if (dist <= 1) {
+                    wrapDirs[i] = 0
+                    segScales[i] = 1f
+                    segAlphas[i] = 1f
                     drawXs[i] = prevPt.x + (currPt.x - prevPt.x) * interp
                     drawYs[i] = prevPt.y + (currPt.y - prevPt.y) * interp
+                } else if (interp < 1f) {
+                    val edgeWrap = detectEdgeWrap(prevPt, currPt, cols, rows)
+                    if (edgeWrap != 0) {
+                        hasEdgeWrap = true
+                        wrapDirs[i] = edgeWrap
+                        segScales[i] = 1f
+                        segAlphas[i] = 1f
+                        when (edgeWrap) {
+                            1 -> { // RIGHT edge -> LEFT edge
+                                wrapOutXs[i] = prevPt.x + interp
+                                wrapOutYs[i] = prevPt.y.toFloat()
+                                drawXs[i] = -1f + interp
+                                drawYs[i] = currPt.y.toFloat()
+                            }
+                            2 -> { // LEFT edge -> RIGHT edge
+                                wrapOutXs[i] = prevPt.x - interp
+                                wrapOutYs[i] = prevPt.y.toFloat()
+                                drawXs[i] = cols - interp
+                                drawYs[i] = currPt.y.toFloat()
+                            }
+                            3 -> { // BOTTOM edge -> TOP edge
+                                wrapOutXs[i] = prevPt.x.toFloat()
+                                wrapOutYs[i] = prevPt.y + interp
+                                drawXs[i] = currPt.x.toFloat()
+                                drawYs[i] = -1f + interp
+                            }
+                            else -> { // TOP edge -> BOTTOM edge
+                                wrapOutXs[i] = prevPt.x.toFloat()
+                                wrapOutYs[i] = prevPt.y - interp
+                                drawXs[i] = currPt.x.toFloat()
+                                drawYs[i] = rows - interp
+                            }
+                        }
+                    } else {
+                        // Portal warp: shrink/fade into entry portal (0..0.5), emerge from exit portal (0.5..1.0)
+                        wrapDirs[i] = 0
+                        if (interp < 0.5f) {
+                            val p = interp * 2f
+                            drawXs[i] = prevPt.x.toFloat()
+                            drawYs[i] = prevPt.y.toFloat()
+                            segScales[i] = 1f - p * 0.65f
+                            segAlphas[i] = 1f - p * 0.72f
+                        } else {
+                            val p = (interp - 0.5f) * 2f
+                            drawXs[i] = currPt.x.toFloat()
+                            drawYs[i] = currPt.y.toFloat()
+                            segScales[i] = 0.35f + p * 0.65f
+                            segAlphas[i] = 0.28f + p * 0.72f
+                        }
+                    }
                 } else {
+                    wrapDirs[i] = 0
+                    segScales[i] = 1f
+                    segAlphas[i] = 1f
                     drawXs[i] = currPt.x.toFloat()
                     drawYs[i] = currPt.y.toFloat()
                 }
@@ -681,34 +755,86 @@ fun SnakeBoardCanvas(
                 )
             }
 
-            // 6. Draw articulated joints — collapse collinear straight spans into 1 draw call (~50% fewer GPU shaders)
-            if (snakeSize >= 2) {
-                val inset = 0.10f
-                val jointCornerR = if (arenaTheme.isRetroLcd) cellMin * 0.08f else cellMin * 0.28f
-                val jointCorner = CornerRadius(jointCornerR, jointCornerR)
-                val denom = (snakeSize - 1).coerceAtLeast(1).toFloat()
-                for (i in (snakeSize - 2) downTo 0) {
-                    val currA = snake[i]
-                    val currB = snake[i + 1]
-                    if (currA.manhattanTo(currB) == 1) {
-                        val c1x = drawXs[i]
-                        val c1y = drawYs[i]
-                        val c2x = drawXs[i + 1]
-                        val c2y = drawYs[i + 1]
+            // 6 & 7. Draw articulated joints + snake segments (clip to board bounds only on edge-wrapping frames)
+            val renderSnake: DrawScope.() -> Unit = {
+                if (snakeSize >= 2) {
+                    val inset = 0.10f
+                    val jointCornerR = if (arenaTheme.isRetroLcd) cellMin * 0.08f else cellMin * 0.28f
+                    val jointCorner = CornerRadius(jointCornerR, jointCornerR)
+                    val denom = (snakeSize - 1).coerceAtLeast(1).toFloat()
+                    for (i in (snakeSize - 2) downTo 0) {
+                        val currA = snake[i]
+                        val currB = snake[i + 1]
                         val t = (i + 0.5f) / denom
-                        val jointColor = if (arenaTheme.isRetroLcd) {
+                        val jointBaseColor = if (arenaTheme.isRetroLcd) {
                             RETRO_LCD_INK
                         } else {
                             lerp(skin.bodyStartColor, skin.bodyEndColor, t)
-                        }.copy(alpha = snakeAlpha)
+                        }
+                        val jointColor = jointBaseColor.copy(alpha = snakeAlpha * min(segAlphas[i], segAlphas[i + 1]))
 
-                        val isCollinear = abs(c1x - c2x) < 0.005f || abs(c1y - c2y) < 0.005f
-                        if (isCollinear) {
-                            if (abs(c1x - c2x) + abs(c1y - c2y) <= 1.05f) {
-                                val minX = min(c1x, c2x) + inset
-                                val minY = min(c1y, c2y) + inset
-                                val maxX = max(c1x, c2x) + 1f - inset
-                                val maxY = max(c1y, c2y) + 1f - inset
+                        val wrapA = wrapDirs[i]
+                        val wrapB = wrapDirs[i + 1]
+                        if (wrapA == 0 && wrapB == 0 && currA.manhattanTo(currB) == 1 &&
+                            segScales[i] > 0.99f && segScales[i + 1] > 0.99f
+                        ) {
+                            val c1x = drawXs[i]
+                            val c1y = drawYs[i]
+                            val c2x = drawXs[i + 1]
+                            val c2y = drawYs[i + 1]
+                            val isCollinear = abs(c1x - c2x) < 0.005f || abs(c1y - c2y) < 0.005f
+                            if (isCollinear) {
+                                if (abs(c1x - c2x) + abs(c1y - c2y) <= 1.05f) {
+                                    val minX = min(c1x, c2x) + inset
+                                    val minY = min(c1y, c2y) + inset
+                                    val maxX = max(c1x, c2x) + 1f - inset
+                                    val maxY = max(c1y, c2y) + 1f - inset
+                                    drawRoundRect(
+                                        color = jointColor,
+                                        topLeft = Offset(minX * cellW, minY * cellH),
+                                        size = Size((maxX - minX) * cellW, (maxY - minY) * cellH),
+                                        cornerRadius = jointCorner
+                                    )
+                                }
+                            } else {
+                                val pivotX = currB.x.toFloat()
+                                val pivotY = currB.y.toFloat()
+                                if (abs(c1x - pivotX) + abs(c1y - pivotY) <= 1.05f) {
+                                    val minXA = min(c1x, pivotX) + inset
+                                    val minYA = min(c1y, pivotY) + inset
+                                    val maxXA = max(c1x, pivotX) + 1f - inset
+                                    val maxYA = max(c1y, pivotY) + 1f - inset
+                                    drawRoundRect(
+                                        color = jointColor,
+                                        topLeft = Offset(minXA * cellW, minYA * cellH),
+                                        size = Size((maxXA - minXA) * cellW, (maxYA - minYA) * cellH),
+                                        cornerRadius = jointCorner
+                                    )
+                                }
+                                if (abs(c2x - pivotX) + abs(c2y - pivotY) <= 1.05f) {
+                                    val minXB = min(c2x, pivotX) + inset
+                                    val minYB = min(c2y, pivotY) + inset
+                                    val maxXB = max(c2x, pivotX) + 1f - inset
+                                    val maxYB = max(c2y, pivotY) + 1f - inset
+                                    drawRoundRect(
+                                        color = jointColor,
+                                        topLeft = Offset(minXB * cellW, minYB * cellH),
+                                        size = Size((maxXB - minXB) * cellW, (maxYB - minYB) * cellH),
+                                        cornerRadius = jointCorner
+                                    )
+                                }
+                            }
+                        } else if (wrapA != 0 && wrapB == 0) {
+                            // Bridge segment i's outgoing edge copy to trailing segment i+1 cleanly
+                            val ox = wrapOutXs[i]
+                            val oy = wrapOutYs[i]
+                            val c2x = drawXs[i + 1]
+                            val c2y = drawYs[i + 1]
+                            if (abs(ox - c2x) + abs(oy - c2y) <= 1.15f) {
+                                val minX = min(ox, c2x) + inset
+                                val minY = min(oy, c2y) + inset
+                                val maxX = max(ox, c2x) + 1f - inset
+                                val maxY = max(oy, c2y) + 1f - inset
                                 drawRoundRect(
                                     color = jointColor,
                                     topLeft = Offset(minX * cellW, minY * cellH),
@@ -716,95 +842,137 @@ fun SnakeBoardCanvas(
                                     cornerRadius = jointCorner
                                 )
                             }
-                        } else {
-                            val pivotX = currB.x.toFloat()
-                            val pivotY = currB.y.toFloat()
-                            if (abs(c1x - pivotX) + abs(c1y - pivotY) <= 1.05f) {
-                                val minXA = min(c1x, pivotX) + inset
-                                val minYA = min(c1y, pivotY) + inset
-                                val maxXA = max(c1x, pivotX) + 1f - inset
-                                val maxYA = max(c1y, pivotY) + 1f - inset
+                        } else if (wrapA == 0 && wrapB != 0) {
+                            // Bridge leading segment i cleanly to segment i+1's incoming edge copy
+                            val c1x = drawXs[i]
+                            val c1y = drawYs[i]
+                            val ix = drawXs[i + 1]
+                            val iy = drawYs[i + 1]
+                            if (abs(c1x - ix) + abs(c1y - iy) <= 1.15f) {
+                                val minX = min(c1x, ix) + inset
+                                val minY = min(c1y, iy) + inset
+                                val maxX = max(c1x, ix) + 1f - inset
+                                val maxY = max(c1y, iy) + 1f - inset
                                 drawRoundRect(
                                     color = jointColor,
-                                    topLeft = Offset(minXA * cellW, minYA * cellH),
-                                    size = Size((maxXA - minXA) * cellW, (maxYA - minYA) * cellH),
-                                    cornerRadius = jointCorner
-                                )
-                            }
-                            if (abs(c2x - pivotX) + abs(c2y - pivotY) <= 1.05f) {
-                                val minXB = min(c2x, pivotX) + inset
-                                val minYB = min(c2y, pivotY) + inset
-                                val maxXB = max(c2x, pivotX) + 1f - inset
-                                val maxYB = max(c2y, pivotY) + 1f - inset
-                                drawRoundRect(
-                                    color = jointColor,
-                                    topLeft = Offset(minXB * cellW, minYB * cellH),
-                                    size = Size((maxXB - minXB) * cellW, (maxYB - minYB) * cellH),
+                                    topLeft = Offset(minX * cellW, minY * cellH),
+                                    size = Size((maxX - minX) * cellW, (maxY - minY) * cellH),
                                     cornerRadius = jointCorner
                                 )
                             }
                         }
                     }
                 }
+
+                val segCornerR = if (arenaTheme.isRetroLcd) cellMin * 0.08f else cellMin * 0.32f
+                val segCorner = CornerRadius(segCornerR, segCornerR)
+                val segDenom = (snakeSize - 1).coerceAtLeast(1).toFloat()
+                val eyeColor = if (arenaTheme.isRetroLcd) arenaTheme.boardBgStart else skin.eyeColor
+                for (i in (snakeSize - 1) downTo 0) {
+                    val isHead = (i == 0)
+                    val isTail = (i == snakeSize - 1 && snakeSize > 2)
+                    val t = if (snakeSize <= 1) 0f else i.toFloat() / segDenom
+                    val scale = segScales[i]
+                    val localAlpha = snakeAlpha * segAlphas[i]
+
+                    val segColor = when {
+                        arenaTheme.isRetroLcd -> RETRO_LCD_INK
+                        isHead -> skin.headColor
+                        else -> lerp(skin.bodyStartColor, skin.bodyEndColor, t)
+                    }.copy(alpha = localAlpha)
+
+                    val baseInset = when {
+                        isHead -> 0.04f
+                        isTail -> 0.15f
+                        else -> 0.09f
+                    }
+                    val insetRatio = 0.5f - (0.5f - baseInset) * scale
+                    val segW = cellW * (1f - insetRatio * 2f)
+                    val segH = cellH * (1f - insetRatio * 2f)
+
+                    val drawX = drawXs[i]
+                    val drawY = drawYs[i]
+                    if (isHead && !arenaTheme.isRetroLcd) {
+                        val glowAlpha = if (arenaTheme.isLightBoard) 0.14f else 0.25f
+                        drawCircle(
+                            color = skin.glowColor.copy(alpha = glowAlpha * localAlpha),
+                            radius = cellMin * 0.58f * scale,
+                            center = Offset((drawX + 0.5f) * cellW, (drawY + 0.5f) * cellH)
+                        )
+                    }
+                    drawRoundRect(
+                        color = segColor,
+                        topLeft = Offset((drawX + insetRatio) * cellW, (drawY + insetRatio) * cellH),
+                        size = Size(segW, segH),
+                        cornerRadius = segCorner
+                    )
+                    if (isHead && scale > 0.5f) {
+                        drawSerpentEyes(
+                            headX = drawX,
+                            headY = drawY,
+                            cellW = cellW,
+                            cellH = cellH,
+                            cellMin = cellMin * scale,
+                            direction = gameState.direction,
+                            eyeColor = eyeColor
+                        )
+                    }
+
+                    // On edge-wrap frames, also draw the outgoing segment gliding smoothly off the departure edge
+                    if (wrapDirs[i] != 0) {
+                        val outX = wrapOutXs[i]
+                        val outY = wrapOutYs[i]
+                        if (isHead && !arenaTheme.isRetroLcd) {
+                            val glowAlpha = if (arenaTheme.isLightBoard) 0.14f else 0.25f
+                            drawCircle(
+                                color = skin.glowColor.copy(alpha = glowAlpha * localAlpha),
+                                radius = cellMin * 0.58f,
+                                center = Offset((outX + 0.5f) * cellW, (outY + 0.5f) * cellH)
+                            )
+                        }
+                        drawRoundRect(
+                            color = segColor,
+                            topLeft = Offset((outX + insetRatio) * cellW, (outY + insetRatio) * cellH),
+                            size = Size(segW, segH),
+                            cornerRadius = segCorner
+                        )
+                        if (isHead) {
+                            drawSerpentEyes(
+                                headX = outX,
+                                headY = outY,
+                                cellW = cellW,
+                                cellH = cellH,
+                                cellMin = cellMin,
+                                direction = gameState.direction,
+                                eyeColor = eyeColor
+                            )
+                        }
+                    }
+                }
             }
 
-            // 7. Draw Snake segments & eyes
-            val segCornerR = if (arenaTheme.isRetroLcd) cellMin * 0.08f else cellMin * 0.32f
-            val segCorner = CornerRadius(segCornerR, segCornerR)
-            val segDenom = (snakeSize - 1).coerceAtLeast(1).toFloat()
-            for (i in (snakeSize - 1) downTo 0) {
-                val drawX = drawXs[i]
-                val drawY = drawYs[i]
-                val isHead = (i == 0)
-                val isTail = (i == snakeSize - 1 && snakeSize > 2)
-                val t = if (snakeSize <= 1) 0f else i.toFloat() / segDenom
-
-                val segColor = when {
-                    arenaTheme.isRetroLcd -> RETRO_LCD_INK
-                    isHead -> skin.headColor
-                    else -> lerp(skin.bodyStartColor, skin.bodyEndColor, t)
-                }.copy(alpha = snakeAlpha)
-
-                val insetRatio = when {
-                    isHead -> 0.04f
-                    isTail -> 0.15f
-                    else -> 0.09f
+            if (hasEdgeWrap) {
+                clipRect(left = 0f, top = 0f, right = size.width, bottom = size.height) {
+                    renderSnake()
                 }
-                val segLeft = (drawX + insetRatio) * cellW
-                val segTop = (drawY + insetRatio) * cellH
-                val segW = cellW * (1f - insetRatio * 2f)
-                val segH = cellH * (1f - insetRatio * 2f)
-
-                if (isHead && !arenaTheme.isRetroLcd) {
-                    val glowAlpha = if (arenaTheme.isLightBoard) 0.14f else 0.25f
-                    drawCircle(
-                        color = skin.glowColor.copy(alpha = glowAlpha * snakeAlpha),
-                        radius = cellMin * 0.58f,
-                        center = Offset((drawX + 0.5f) * cellW, (drawY + 0.5f) * cellH)
-                    )
-                }
-
-                drawRoundRect(
-                    color = segColor,
-                    topLeft = Offset(segLeft, segTop),
-                    size = Size(segW, segH),
-                    cornerRadius = segCorner
-                )
-
-                if (isHead) {
-                    drawSerpentEyes(
-                        headX = drawX,
-                        headY = drawY,
-                        cellW = cellW,
-                        cellH = cellH,
-                        cellMin = cellMin,
-                        direction = gameState.direction,
-                        eyeColor = if (arenaTheme.isRetroLcd) arenaTheme.boardBgStart else skin.eyeColor
-                    )
-                }
+            } else {
+                renderSnake()
             }
         }
     }
+}
+
+private fun detectEdgeWrap(
+    prev: GridPoint,
+    curr: GridPoint,
+    cols: Int,
+    rows: Int
+): Int = when {
+    prev.y == curr.y && prev.x == cols - 1 && curr.x == 0 -> 1 // RIGHT -> LEFT
+    prev.y == curr.y && prev.x == 0 && curr.x == cols - 1 -> 2 // LEFT -> RIGHT
+    prev.x == curr.x && prev.y == rows - 1 && curr.y == 0 -> 3 // BOTTOM -> TOP
+    prev.x == curr.x && prev.y == 0 && curr.y == rows - 1 -> 4 // TOP -> BOTTOM
+    else -> 0
 }
 
 private fun lightBoardFoodColor(type: FoodType): Color = when (type) {
