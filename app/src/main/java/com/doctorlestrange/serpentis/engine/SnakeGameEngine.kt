@@ -35,6 +35,24 @@ class SnakeGameEngine(
     private val random: Random = Random.Default
 ) {
     private var nextEntityId = 1L
+    private var occupancyBuffer = BooleanArray(0)
+
+    private fun acquireOccupancyMask(width: Int, height: Int): BooleanArray {
+        val needed = width * height
+        val buf = occupancyBuffer
+        return if (buf.size >= needed) {
+            java.util.Arrays.fill(buf, 0, needed, false)
+            buf
+        } else {
+            BooleanArray(needed).also { occupancyBuffer = it }
+        }
+    }
+
+    private fun markOccupied(mask: BooleanArray, width: Int, height: Int, x: Int, y: Int) {
+        if (x in 0 until width && y in 0 until height) {
+            mask[y * width + x] = true
+        }
+    }
 
     fun createNewGame(
         settings: GameSettings,
@@ -779,53 +797,67 @@ class SnakeGameEngine(
 
     fun spawnPoisonSkull(state: GameState): SpawnedFood? {
         // Enforce at most 1 Poison Skull on the grid at any time
-        if (state.foods.any { it.type == FoodType.POISON_SKULL }) {
-            return null
+        for (i in 0 until state.foods.size) {
+            if (state.foods[i].type == FoodType.POISON_SKULL) return null
         }
 
-        val head = state.snake.firstOrNull() ?: GridPoint(state.boardWidth / 2, state.boardHeight / 2)
-        val occupied = HashSet<GridPoint>(
-            state.snake.size + state.obstacles.size + state.foods.size + state.portals.size * 2 + 8
-        )
-        occupied.addAll(state.snake)
-        occupied.addAll(state.obstacles)
-        state.foods.forEach { occupied.add(it.position) }
-        state.portals.forEach {
-            occupied.add(it.entryA)
-            occupied.add(it.entryB)
+        val w = state.boardWidth
+        val h = state.boardHeight
+        val head = state.snake.firstOrNull() ?: GridPoint(w / 2, h / 2)
+        val occupied = acquireOccupancyMask(w, h)
+        for (i in 0 until state.snake.size) {
+            val pt = state.snake[i]
+            markOccupied(occupied, w, h, pt.x, pt.y)
+        }
+        for (obs in state.obstacles) {
+            markOccupied(occupied, w, h, obs.x, obs.y)
+        }
+        for (i in 0 until state.foods.size) {
+            val pt = state.foods[i].position
+            markOccupied(occupied, w, h, pt.x, pt.y)
+        }
+        for (i in 0 until state.portals.size) {
+            val portal = state.portals[i]
+            markOccupied(occupied, w, h, portal.entryA.x, portal.entryA.y)
+            markOccupied(occupied, w, h, portal.entryB.x, portal.entryB.y)
         }
         // Exclude previous poison location so it always reappears at a different tile
-        state.lastPoisonPosition?.let { occupied.add(it) }
+        state.lastPoisonPosition?.let { markOccupied(occupied, w, h, it.x, it.y) }
 
         // Exclude immediate forward line of travel in front of the snake head
         for (step in 1..5) {
-            occupied.add(
-                GridPoint(
-                    head.x + state.direction.dx * step,
-                    head.y + state.direction.dy * step
-                ).wrap(state.boardWidth, state.boardHeight)
-            )
+            val fx = (((head.x + state.direction.dx * step) % w) + w) % w
+            val fy = (((head.y + state.direction.dy * step) % h) + h) % h
+            markOccupied(occupied, w, h, fx, fy)
         }
 
-        val safeCandidates = ArrayList<GridPoint>(state.boardWidth * state.boardHeight)
-        for (x in 0 until state.boardWidth) {
-            for (y in 0 until state.boardHeight) {
-                val pt = GridPoint(x, y)
-                if (pt !in occupied &&
-                    pt.manhattanTo(head) >= MIN_POISON_HEAD_MANHATTAN &&
-                    pt.chebyshevTo(head) >= MIN_POISON_HEAD_CHEBYSHEV
-                ) {
-                    safeCandidates.add(pt)
+        // Uniform reservoir sampling — allocates at most 1 GridPoint instead of thousands
+        var chosenX = -1
+        var chosenY = -1
+        var candidateCount = 0
+        for (x in 0 until w) {
+            val dx = abs(x - head.x)
+            for (y in 0 until h) {
+                if (!occupied[y * w + x]) {
+                    val dy = abs(y - head.y)
+                    if (dx + dy >= MIN_POISON_HEAD_MANHATTAN &&
+                        maxOf(dx, dy) >= MIN_POISON_HEAD_CHEBYSHEV
+                    ) {
+                        candidateCount++
+                        if (random.nextInt(candidateCount) == 0) {
+                            chosenX = x
+                            chosenY = y
+                        }
+                    }
                 }
             }
         }
 
-        if (safeCandidates.isEmpty()) return null
-        val chosenPoint = safeCandidates[random.nextInt(safeCandidates.size)]
+        if (candidateCount == 0) return null
         val expiresAt = FoodType.POISON_SKULL.lifespanTicks?.let { state.currentTick + it }
         return SpawnedFood(
             id = nextEntityId++,
-            position = chosenPoint,
+            position = GridPoint(chosenX, chosenY),
             type = FoodType.POISON_SKULL,
             spawnedAtTick = state.currentTick,
             expiresAtTick = expiresAt
@@ -837,33 +869,47 @@ class SnakeGameEngine(
             return spawnPoisonSkull(state)
         }
 
-        val occupied = HashSet<GridPoint>(
-            state.snake.size + state.obstacles.size + state.foods.size + state.portals.size * 2
-        )
-        occupied.addAll(state.snake)
-        occupied.addAll(state.obstacles)
-        state.foods.forEach { occupied.add(it.position) }
-        state.portals.forEach {
-            occupied.add(it.entryA)
-            occupied.add(it.entryB)
+        val w = state.boardWidth
+        val h = state.boardHeight
+        val occupied = acquireOccupancyMask(w, h)
+        for (i in 0 until state.snake.size) {
+            val pt = state.snake[i]
+            markOccupied(occupied, w, h, pt.x, pt.y)
+        }
+        for (obs in state.obstacles) {
+            markOccupied(occupied, w, h, obs.x, obs.y)
+        }
+        for (i in 0 until state.foods.size) {
+            val pt = state.foods[i].position
+            markOccupied(occupied, w, h, pt.x, pt.y)
+        }
+        for (i in 0 until state.portals.size) {
+            val portal = state.portals[i]
+            markOccupied(occupied, w, h, portal.entryA.x, portal.entryA.y)
+            markOccupied(occupied, w, h, portal.entryB.x, portal.entryB.y)
         }
 
-        val available = ArrayList<GridPoint>(state.boardWidth * state.boardHeight)
-        for (x in 0 until state.boardWidth) {
-            for (y in 0 until state.boardHeight) {
-                val pt = GridPoint(x, y)
-                if (pt !in occupied) {
-                    available.add(pt)
+        // Uniform reservoir sampling — allocates at most 1 GridPoint instead of thousands
+        var chosenX = -1
+        var chosenY = -1
+        var availableCount = 0
+        for (x in 0 until w) {
+            for (y in 0 until h) {
+                if (!occupied[y * w + x]) {
+                    availableCount++
+                    if (random.nextInt(availableCount) == 0) {
+                        chosenX = x
+                        chosenY = y
+                    }
                 }
             }
         }
 
-        if (available.isEmpty()) return null
-        val chosenPoint = available[random.nextInt(available.size)]
+        if (availableCount == 0) return null
         val expiresAt = type.lifespanTicks?.let { state.currentTick + it }
         return SpawnedFood(
             id = nextEntityId++,
-            position = chosenPoint,
+            position = GridPoint(chosenX, chosenY),
             type = type,
             spawnedAtTick = state.currentTick,
             expiresAtTick = expiresAt

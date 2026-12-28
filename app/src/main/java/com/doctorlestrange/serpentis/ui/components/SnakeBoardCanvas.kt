@@ -443,6 +443,8 @@ fun SnakeBoardCanvas(
 
             drawCache.ensureCellMetrics(cellMin)
             val phaseGhost = gameState.isPhaseGhostActive
+            // Only rebuild the cached static layer for Phase Ghost when obstacles exist on the board
+            val effectivePhaseGhost = phaseGhost && gameState.obstacles.isNotEmpty()
 
             // 1. Blit cached static arena layer in ONE GPU texture draw (or fallback directly on low-mem failure)
             val wPx = size.width.toInt().coerceAtLeast(1)
@@ -455,7 +457,7 @@ fun SnakeBoardCanvas(
                 arenaTheme = arenaTheme,
                 showGridLines = showGridLines,
                 wrapsWalls = gameState.mode.wrapsWalls,
-                phaseGhost = phaseGhost,
+                phaseGhost = effectivePhaseGhost,
                 obstacles = gameState.obstacles,
                 portals = gameState.portals,
                 density = this,
@@ -473,7 +475,7 @@ fun SnakeBoardCanvas(
                     arenaTheme = arenaTheme,
                     showGridLines = showGridLines,
                     wrapsWalls = gameState.mode.wrapsWalls,
-                    phaseGhost = phaseGhost,
+                    phaseGhost = effectivePhaseGhost,
                     obstacles = gameState.obstacles,
                     portals = gameState.portals,
                     cache = drawCache

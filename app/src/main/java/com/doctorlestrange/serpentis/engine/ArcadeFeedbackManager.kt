@@ -205,8 +205,12 @@ class ArcadeFeedbackManager(context: Context) {
     private fun playSound(soundId: Int, volume: Float, rate: Float) {
         if (isReleased || soundId == 0) return
         val pool = soundPool ?: return
-        runCatching {
-            pool.play(soundId, volume, volume, 1, 0, rate)
+        scope.launch {
+            runCatching {
+                if (!isReleased) {
+                    pool.play(soundId, volume, volume, 1, 0, rate)
+                }
+            }
         }
     }
 

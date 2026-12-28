@@ -104,6 +104,7 @@ class GameViewModel(
     val tickClock: StateFlow<TickClock> = _tickClock.asStateFlow()
 
     private var tickSequence: Long = 0L
+    private var pendingTurnQueue: List<Direction> = emptyList()
     private var gameLoopJob: Job? = null
 
     init {
@@ -162,12 +163,14 @@ class GameViewModel(
             if (current.status == GameStatus.READY || isInitialMeasure || isOrientationFlip) {
                 val (targetCols, targetRows) = resolveTargetGridDimensions(settings.value)
                 if (current.boardWidth != targetCols || current.boardHeight != targetRows) {
-                    _gameState.value = engine.resizeBoardPreservingState(
-                        state = current,
+                    val resized = engine.resizeBoardPreservingState(
+                        state = current.copy(queuedDirections = pendingTurnQueue),
                         settings = settings.value,
                         newWidth = targetCols,
                         newHeight = targetRows
                     )
+                    pendingTurnQueue = resized.queuedDirections
+                    _gameState.value = resized
                 }
             }
         }
@@ -213,6 +216,7 @@ class GameViewModel(
             )
         }
         val modeHighScore = careerStats.value.highScoreByMode[updatedSettings.gameMode] ?: 0
+        pendingTurnQueue = emptyList()
         _gameState.value = createInitialGameForCurrentSettings(updatedSettings, modeHighScore)
         resetTickClock(updatedSettings.difficulty.baseTickMs)
     }
@@ -278,6 +282,7 @@ class GameViewModel(
         }
         val currentSettings = settings.value
         val modeHighScore = careerStats.value.highScoreByMode[currentSettings.gameMode] ?: 0
+        pendingTurnQueue = emptyList()
         _gameState.value = createInitialGameForCurrentSettings(currentSettings, modeHighScore)
         resetTickClock(currentSettings.difficulty.baseTickMs)
         _currentDestination.value = AppDestination.HOME
@@ -311,6 +316,7 @@ class GameViewModel(
             )
         }
 
+        pendingTurnQueue = emptyList()
         _gameState.value = restored
         resetTickClock(restored.currentTickIntervalMs)
         _currentDestination.value = AppDestination.ARENA
@@ -325,9 +331,10 @@ class GameViewModel(
     fun onDirectionInput(direction: Direction) {
         val current = _gameState.value
         if (current.status == GameStatus.PAUSED) {
-            val resumed = current.copy(status = GameStatus.RUNNING)
+            val resumed = current.copy(status = GameStatus.RUNNING, queuedDirections = emptyList())
             val (updated, accepted) = engine.enqueueDirection(resumed, direction)
-            _gameState.value = updated
+            pendingTurnQueue = updated.queuedDirections
+            _gameState.value = updated.copy(queuedDirections = emptyList())
             if (accepted) {
                 feedbackManager.onTurn(settings.value.soundEnabled, settings.value.hapticsEnabled)
             }
@@ -336,30 +343,38 @@ class GameViewModel(
         }
 
         val wasReady = current.status == GameStatus.READY
-        val (updated, accepted) = engine.enqueueDirection(current, direction)
-        _gameState.value = updated
+        val (updated, accepted) = engine.enqueueDirection(
+            current.copy(queuedDirections = pendingTurnQueue),
+            direction
+        )
+        pendingTurnQueue = updated.queuedDirections
         if (accepted) {
             feedbackManager.onTurn(settings.value.soundEnabled, settings.value.hapticsEnabled)
         }
+        // Only emit to Compose when status changes (READY -> RUNNING); avoid recomposing on every buffered turn
         if (wasReady && updated.status == GameStatus.RUNNING) {
+            _gameState.value = updated.copy(queuedDirections = emptyList())
             startGameLoop()
         }
     }
 
     fun onRelativeTurnInput(clockwise: Boolean) {
         val current = _gameState.value
-        val wasReady = current.status == GameStatus.READY || current.status == GameStatus.PAUSED
-        val baseState = if (current.status == GameStatus.PAUSED) {
-            current.copy(status = GameStatus.RUNNING)
+        val wasPaused = current.status == GameStatus.PAUSED
+        val wasReady = current.status == GameStatus.READY || wasPaused
+        val baseState = if (wasPaused) {
+            current.copy(status = GameStatus.RUNNING, queuedDirections = emptyList())
         } else {
-            current
+            current.copy(queuedDirections = pendingTurnQueue)
         }
         val (updated, accepted) = engine.enqueueRelativeTurn(baseState, clockwise)
-        _gameState.value = updated
+        pendingTurnQueue = updated.queuedDirections
         if (accepted) {
             feedbackManager.onTurn(settings.value.soundEnabled, settings.value.hapticsEnabled)
         }
+        // Only emit to Compose when status changes (READY/PAUSED -> RUNNING)
         if (wasReady && updated.status == GameStatus.RUNNING) {
+            _gameState.value = updated.copy(queuedDirections = emptyList())
             startGameLoop()
         }
     }
@@ -369,8 +384,16 @@ class GameViewModel(
         if (current.status != GameStatus.RUNNING) return
 
         val currentSettings = settings.value
-        val result = engine.stepTick(current, currentSettings)
-        _gameState.value = result.state
+        val result = engine.stepTick(
+            current.copy(queuedDirections = pendingTurnQueue),
+            currentSettings
+        )
+        pendingTurnQueue = result.state.queuedDirections
+        _gameState.value = if (pendingTurnQueue.isEmpty()) {
+            result.state
+        } else {
+            result.state.copy(queuedDirections = emptyList())
+        }
         resetTickClock(result.state.currentTickIntervalMs)
 
         val sfx = currentSettings.soundEnabled
@@ -391,6 +414,7 @@ class GameViewModel(
                 GameEvent.BlitzWallPenalty -> feedbackManager.onPortalWarp(sfx, haptics)
                 is GameEvent.GameEnded -> {
                     gameLoopJob?.cancel()
+                    pendingTurnQueue = emptyList()
                     resetTickClock(result.state.currentTickIntervalMs)
                     if (event.status == GameStatus.VICTORY) {
                         feedbackManager.onVictory(sfx, haptics)
