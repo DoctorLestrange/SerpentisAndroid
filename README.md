@@ -38,21 +38,32 @@
 ### 1. Five Distinct Game Modes
 | Mode | Multiplier | Mechanics |
 | :--- | :---: | :--- |
-| **Classic Arena** | `1.0x` | Electrified containment walls. One perimeter wall impact ends the run. |
+| **Classic Arena** | `1.00x` | Electrified containment walls. One perimeter wall impact ends the run. |
 | **Zen Hyperspace** | `0.85x` | Seamless wrap-around perimeter borders for relaxed, endless high-length runs. |
-| **Tactical Labyrinth** | `1.5x` | Tactical internal fortifications with 4 selectable sector maps (*Crosshair Pillars*, *Twin Bastion Gates*, *Split Vault Corridors*, *Quadrant Bunkers*). |
-| **Portal Flux** | `1.3x` | Linked dimensional warp gates across the board that teleport the serpent and award bonus Flux points. |
-| **Time Blitz 120s** | `1.4x` | High-tempo 2-minute score attack with portals. Cyber Apples add `+2s`, Golden Cores add `+5s`, and perimeter impacts trim tail segments instead of ending the run. |
+| **Tactical Labyrinth** | `1.35x` × layout | Tactical internal fortifications with 4 selectable sector maps (*Quadrant Bunkers `1.00x`*, *Crosshair Pillars `1.08x`*, *Twin Bastion Gates `1.14x`*, *Split Vault Corridors `1.20x`*). |
+| **Portal Flux** | `1.20x` | Linked dimensional warp gates across the board that teleport the serpent and award bonus Flux points. |
+| **Time Blitz 120s** | `1.25x` | High-tempo 2-minute score attack with portals. Cyber Apples add `+2s`, Golden Cores add `+5s`, and perimeter impacts trim tail segments instead of ending the run. |
 
 ---
 
-### 2. Speed Engine Tiers & Dynamic Poison Defaults
-| Tier | Base Tick | Min Tick | Score Multiplier | Default Poison Skulls (`☠`) |
-| :--- | :---: | :---: | :---: | :---: |
-| **Chill** | `185 ms` | `115 ms` | `0.8x` | Off *(togglable)* |
-| **Arcade** | `135 ms` | `75 ms` | `1.0x` | Off *(togglable)* |
-| **Hyper** | `96 ms` | `56 ms` | `1.35x` | **On by default** *(togglable)* |
-| **Overclocked** | `70 ms` | `46 ms` | `1.75x` | **On by default** *(togglable)* |
+### 2. Speed Engine Tiers & Fair Multi-Factor Scoring
+Every gameplay-difficulty choice multiplies together (via **Arcade → Customize** on the main screen) with a live difficulty rating (*Relaxed* → *Extreme*) and `0.30x`–`6.00x` multiplier. Rules **lock** when a run begins and persist across save/resume.
+
+| Tier | Base Tick | Min Tick | Multiplier |
+| :--- | :---: | :---: | :---: |
+| **Chill** | `185 ms` | `115 ms` | `0.75x` |
+| **Arcade** | `135 ms` | `75 ms` | `1.00x` |
+| **Hyper** | `96 ms` | `56 ms` | `1.35x` |
+| **Overclocked** | `70 ms` | `46 ms` | `1.75x` |
+
+**Additional Difficulty Modifiers (in `Customize` popup):**
+- **Dynamic Speed Scaling:** On `1.00x` / Off (flat speed) `0.85x`
+- **Play Area:** Continuous curve anchored at `20×20` (`400` cells = `1.00x`), e.g. `15×15` = `1.18x`, `24×24` = `0.90x`, Full-Area scored by true `cols × rows` (`0.75x`–`1.32x`)
+- **Poison Skull Hazards:** Off `1.00x` / 1 Skull `1.15x` / 2 Skulls `1.30x` / 3 Skulls `1.48x`
+- **Power-Ups:** No Power-Ups `1.20x` / Standard `1.00x` / Frequent `0.85x`
+- **Simultaneous Apples:** 1 Apple `1.00x` / 2 Apples `0.92x` / 3 Apples `0.84x`
+
+*Visual & comfort settings (grid lines, smooth interpolation, controls, audio, haptics, themes, skins) never affect your multiplier.*
 
 ---
 
