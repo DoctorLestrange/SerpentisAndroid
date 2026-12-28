@@ -90,10 +90,11 @@
 - **App Interface Themes**:
   - **Dark Graphite** *(Default)*: Matte neutral charcoal-gray surfaces designed for crisp, distraction-free focus.
   - **Midnight Cyber**: Classic deep obsidian-navy theme with neon blue-green highlights.
+  - **AMOLED Black**: True pure `#000000` background and surfaces (pixels turn off on OLED displays), selectable independently from the play arena theme and preserved even with Material You accents.
   - **Soft Light**: Warm off-white paper surfaces (`#F2EFE9` / `#F7F5F0`, zero harsh pure-white glare) engineered for daytime comfort.
   - **Match Device & Material You**: Automatically follow the device's system light/dark mode and optionally sync with Android 12+ Material You dynamic wallpaper colors.
 - **6 Customizable Accent Palettes**: *Emerald Cyan* (default), *Cobalt Teal*, *Amber Gold*, *Crimson Coral*, *Violet Orchid*, and *Monochrome Slate* — each independently calibrated for contrast on both Dark and Soft Light themes.
-- **6 Play Arena Themes**: *Graphite Matte* (dark charcoal board auto-paired with a warm off-white snake), *Soft Paper* (warm off-white board auto-paired with a black/slate-gray snake), *Obsidian Grid*, *Retro 1998 LCD (Nokia 3310 pixel matrix)*, *Synthwave Dusk*, and *Carbon Tactical*.
+- **7 Play Arena Themes**: *Graphite Matte* (dark charcoal board auto-paired with a warm off-white snake), *Soft Paper* (warm off-white board auto-paired with a black/slate-gray snake), *AMOLED Black* (true `#000000` pitch-black board), *Obsidian Grid*, *Retro 1998 LCD (Nokia 3310 pixel matrix)*, *Synthwave Dusk*, and *Carbon Tactical*.
 - **8 Serpent Skins**: *Soft Ivory*, *Charcoal Ink*, *Cyber Emerald*, *Solar Flare*, *Plasma Violet*, *Glacier Frost*, *Matrix 3310*, and *Imperial Gold*.
 - **Full-Area Play Grid Mode**: Dynamically computes rectangular grid dimensions (`cols × rows`) from the measured play area so square cells fill the entire space between the fixed-height HUD header and bottom controls without ever shifting when status buffs appear.
 - **3 Base Grid Densities**: *Compact (15×15)*, *Standard (20×20)*, and *Expansive (24×24)*.
