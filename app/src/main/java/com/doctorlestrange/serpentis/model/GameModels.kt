@@ -1,8 +1,10 @@
 package com.doctorlestrange.serpentis.model
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import kotlin.math.abs
 
+@Immutable
 data class GridPoint(val x: Int, val y: Int) {
     fun step(direction: Direction): GridPoint = GridPoint(x + direction.dx, y + direction.dy)
 
@@ -627,6 +629,7 @@ enum class FoodType(
     )
 }
 
+@Immutable
 data class SpawnedFood(
     val id: Long,
     val position: GridPoint,
@@ -642,6 +645,7 @@ data class SpawnedFood(
     }
 }
 
+@Immutable
 data class PortalPair(
     val id: Int,
     val entryA: GridPoint,
@@ -649,6 +653,7 @@ data class PortalPair(
     val colorHex: Long
 )
 
+@Immutable
 data class ActiveBuff(
     val type: FoodType,
     val remainingTicks: Int,
@@ -658,6 +663,7 @@ data class ActiveBuff(
         get() = (remainingTicks.toFloat() / totalTicks.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
 }
 
+@Immutable
 data class ParticleBurst(
     val id: Long,
     val gridX: Float,
@@ -685,6 +691,7 @@ enum class DeathReason(val message: String) {
     BOARD_CLEARED("100% Grid Capacity Reached!")
 }
 
+@Immutable
 data class GameSettings(
     val gameMode: GameMode = GameMode.CLASSIC,
     val difficulty: Difficulty = Difficulty.ARCADE,
@@ -706,6 +713,7 @@ data class GameSettings(
     val swipeSensitivity: Float = 1.0f
 )
 
+@Immutable
 data class GameState(
     val mode: GameMode = GameMode.CLASSIC,
     val difficulty: Difficulty = Difficulty.ARCADE,

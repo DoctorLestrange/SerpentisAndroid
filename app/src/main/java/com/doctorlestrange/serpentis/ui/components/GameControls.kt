@@ -51,12 +51,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.doctorlestrange.serpentis.model.ControlScheme
 import com.doctorlestrange.serpentis.model.Direction
-import com.doctorlestrange.serpentis.model.GameStatus
 
 @Composable
 fun GameControlsBar(
     controlScheme: ControlScheme,
-    gameStatus: GameStatus,
+    isRunning: Boolean,
     onDirection: (Direction) -> Unit,
     onRelativeTurn: (Boolean) -> Unit,
     onTogglePause: () -> Unit,
@@ -64,7 +63,7 @@ fun GameControlsBar(
 ) {
     when (controlScheme) {
         ControlScheme.DPAD -> DPadControls(
-            gameStatus = gameStatus,
+            isRunning = isRunning,
             onDirection = onDirection,
             onTogglePause = onTogglePause,
             modifier = modifier
@@ -85,13 +84,13 @@ fun GameControlsBar(
 
 @Composable
 private fun DPadControls(
-    gameStatus: GameStatus,
+    isRunning: Boolean,
     onDirection: (Direction) -> Unit,
     onTogglePause: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var centerPressed by remember { mutableStateOf(false) }
-    val pauseDesc = if (gameStatus == GameStatus.RUNNING) "Pause Game" else "Resume Game"
+    val pauseDesc = if (isRunning) "Pause Game" else "Resume Game"
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -152,7 +151,7 @@ private fun DPadControls(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = if (gameStatus == GameStatus.RUNNING) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    imageVector = if (isRunning) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary
                 )

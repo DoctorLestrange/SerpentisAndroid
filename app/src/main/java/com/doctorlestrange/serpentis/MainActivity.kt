@@ -157,14 +157,9 @@ fun SerpentisApp(
     viewModel: GameViewModel = rememberDefaultGameViewModel()
 ) {
     val currentDestination by viewModel.currentDestination.collectAsStateWithLifecycle()
-    val gameState by viewModel.gameState.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val runsByScore by viewModel.runsByScore.collectAsStateWithLifecycle()
-    val filteredRunCount by viewModel.filteredRunCount.collectAsStateWithLifecycle()
     val careerStats by viewModel.careerStats.collectAsStateWithLifecycle()
     val savedGame by viewModel.savedGame.collectAsStateWithLifecycle()
-    val achievements by viewModel.achievements.collectAsStateWithLifecycle()
-    val selectedModeFilter by viewModel.selectedRecordsModeFilter.collectAsStateWithLifecycle()
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -306,26 +301,10 @@ fun SerpentisApp(
                             onResumeSavedGame = { viewModel.resumeFromSavedEntity() },
                             onDiscardSavedGame = viewModel::discardSavedGame
                         )
-                        AppDestination.ARENA -> {
-                            val tickClock by viewModel.tickClock.collectAsStateWithLifecycle()
-                            ArenaScreen(
-                                gameState = gameState,
-                                settings = settings,
-                                tickClock = tickClock,
-                                onDirectionInput = viewModel::onDirectionInput,
-                                onRelativeTurnInput = viewModel::onRelativeTurnInput,
-                                onStartOrResume = viewModel::startOrResumeGame,
-                                onTogglePause = viewModel::togglePauseResume,
-                                onRestartGame = {
-                                    viewModel.prepareFreshArena(clearExistingSave = true)
-                                    viewModel.startOrResumeGame()
-                                },
-                                onToggleFullAreaGrid = viewModel::toggleFullAreaGrid,
-                                onPlayAreaSizeChanged = viewModel::onPlayAreaSizeChanged,
-                                onDiscardAndExit = viewModel::discardCurrentAndExitToHome,
-                                onExitToHome = { viewModel.navigateTo(AppDestination.HOME) }
-                            )
-                        }
+                        AppDestination.ARENA -> ArenaRoute(
+                            viewModel = viewModel,
+                            settings = settings
+                        )
                         AppDestination.WORKSHOP -> WorkshopScreen(
                             settings = settings,
                             onSelectAppThemeMode = viewModel::setAppThemeMode,
@@ -337,16 +316,9 @@ fun SerpentisApp(
                             onSetFullAreaGrid = viewModel::setFullAreaGrid,
                             onBack = { viewModel.navigateTo(AppDestination.HOME) }
                         )
-                        AppDestination.RECORDS -> RecordsScreen(
-                            runsByScore = runsByScore,
-                            totalFilteredCount = filteredRunCount,
-                            careerStats = careerStats,
-                            achievements = achievements,
-                            selectedModeFilter = selectedModeFilter,
-                            onSelectModeFilter = viewModel::setRecordsModeFilter,
-                            onLoadMore = viewModel::loadMoreRecords,
-                            onClearHistory = viewModel::clearAllHistory,
-                            onBack = { viewModel.navigateTo(AppDestination.HOME) }
+                        AppDestination.RECORDS -> RecordsRoute(
+                            viewModel = viewModel,
+                            careerStats = careerStats
                         )
                         AppDestination.SETTINGS -> SettingsScreen(
                             settings = settings,
@@ -372,6 +344,55 @@ fun SerpentisApp(
         }
         }
     }
+}
+
+@Composable
+private fun ArenaRoute(
+    viewModel: GameViewModel,
+    settings: com.doctorlestrange.serpentis.model.GameSettings
+) {
+    // Isolate per-tick gameState & tickClock updates here so root Scaffold/NavigationBar never recompose during gameplay
+    val gameState by viewModel.gameState.collectAsStateWithLifecycle()
+    val tickClock by viewModel.tickClock.collectAsStateWithLifecycle()
+    ArenaScreen(
+        gameState = gameState,
+        settings = settings,
+        tickClock = tickClock,
+        onDirectionInput = viewModel::onDirectionInput,
+        onRelativeTurnInput = viewModel::onRelativeTurnInput,
+        onStartOrResume = viewModel::startOrResumeGame,
+        onTogglePause = viewModel::togglePauseResume,
+        onRestartGame = {
+            viewModel.prepareFreshArena(clearExistingSave = true)
+            viewModel.startOrResumeGame()
+        },
+        onToggleFullAreaGrid = viewModel::toggleFullAreaGrid,
+        onPlayAreaSizeChanged = viewModel::onPlayAreaSizeChanged,
+        onDiscardAndExit = viewModel::discardCurrentAndExitToHome,
+        onExitToHome = { viewModel.navigateTo(AppDestination.HOME) }
+    )
+}
+
+@Composable
+private fun RecordsRoute(
+    viewModel: GameViewModel,
+    careerStats: com.doctorlestrange.serpentis.data.CareerStats
+) {
+    val runsByScore by viewModel.runsByScore.collectAsStateWithLifecycle()
+    val filteredRunCount by viewModel.filteredRunCount.collectAsStateWithLifecycle()
+    val achievements by viewModel.achievements.collectAsStateWithLifecycle()
+    val selectedModeFilter by viewModel.selectedRecordsModeFilter.collectAsStateWithLifecycle()
+    RecordsScreen(
+        runsByScore = runsByScore,
+        totalFilteredCount = filteredRunCount,
+        careerStats = careerStats,
+        achievements = achievements,
+        selectedModeFilter = selectedModeFilter,
+        onSelectModeFilter = viewModel::setRecordsModeFilter,
+        onLoadMore = viewModel::loadMoreRecords,
+        onClearHistory = viewModel::clearAllHistory,
+        onBack = { viewModel.navigateTo(AppDestination.HOME) }
+    )
 }
 
 @Composable

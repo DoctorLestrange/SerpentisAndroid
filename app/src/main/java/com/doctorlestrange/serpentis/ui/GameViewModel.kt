@@ -1,5 +1,6 @@
 package com.doctorlestrange.serpentis.ui
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -39,6 +40,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
+@Immutable
 data class TickClock(
     val tickId: Long = 0L,
     val tickStartNanos: Long = 0L,

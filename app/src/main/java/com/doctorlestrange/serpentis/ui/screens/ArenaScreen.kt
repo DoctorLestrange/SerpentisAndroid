@@ -131,7 +131,24 @@ fun ArenaScreen(
                 .fillMaxWidth()
         ) {
             ArenaHudHeader(
-                gameState = gameState,
+                score = gameState.score,
+                highScoreForMode = gameState.highScoreForMode,
+                snakeLength = gameState.snakeLength,
+                comboCount = gameState.comboCount,
+                comboRemainingFraction = if (gameState.comboCount > 1) {
+                    (1f - (gameState.ticksSinceLastEat.toFloat() / gameState.comboWindowTicks.coerceAtLeast(1).toFloat()))
+                        .coerceIn(0f, 1f)
+                } else {
+                    0f
+                },
+                isRunning = gameState.status == GameStatus.RUNNING,
+                modeTitle = gameState.mode.title,
+                difficultyTitle = gameState.difficulty.title,
+                isTimedBlitz = gameState.mode.isTimedBlitz,
+                remainingBlitzMillis = gameState.remainingBlitzMillis,
+                boardWidth = gameState.boardWidth,
+                boardHeight = gameState.boardHeight,
+                activeBuffs = gameState.activeBuffs,
                 fullAreaGrid = settings.fullAreaGrid,
                 poisonEnabled = settings.poisonEnabled,
                 onToggleFullAreaGrid = onToggleFullAreaGrid,
@@ -313,7 +330,7 @@ fun ArenaScreen(
             ) {
                 GameControlsBar(
                     controlScheme = settings.controlScheme,
-                    gameStatus = gameState.status,
+                    isRunning = gameState.status == GameStatus.RUNNING,
                     onDirection = onDirectionInput,
                     onRelativeTurn = onRelativeTurnInput,
                     onTogglePause = onTogglePause,
@@ -364,7 +381,19 @@ fun ArenaScreen(
 
 @Composable
 private fun ArenaHudHeader(
-    gameState: GameState,
+    score: Int,
+    highScoreForMode: Int,
+    snakeLength: Int,
+    comboCount: Int,
+    comboRemainingFraction: Float,
+    isRunning: Boolean,
+    modeTitle: String,
+    difficultyTitle: String,
+    isTimedBlitz: Boolean,
+    remainingBlitzMillis: Long,
+    boardWidth: Int,
+    boardHeight: Int,
+    activeBuffs: List<ActiveBuff>,
     fullAreaGrid: Boolean,
     poisonEnabled: Boolean,
     onToggleFullAreaGrid: () -> Unit,
@@ -404,7 +433,7 @@ private fun ArenaHudHeader(
                             maxLines = 1
                         )
                         Text(
-                            text = "${gameState.score}",
+                            text = "$score",
                             style = MaterialTheme.typography.headlineSmall,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold,
@@ -421,7 +450,7 @@ private fun ArenaHudHeader(
                             maxLines = 1
                         )
                         Text(
-                            text = "${gameState.highScoreForMode}",
+                            text = "$highScoreForMode",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.tertiary,
                             fontWeight = FontWeight.Bold,
@@ -437,7 +466,7 @@ private fun ArenaHudHeader(
                             maxLines = 1
                         )
                         Text(
-                            text = "${gameState.snakeLength}",
+                            text = "$snakeLength",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1
@@ -449,7 +478,7 @@ private fun ArenaHudHeader(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    if (gameState.comboCount > 1) {
+                    if (comboCount > 1) {
                         Surface(
                             color = MaterialTheme.colorScheme.tertiaryContainer,
                             shape = RoundedCornerShape(8.dp),
@@ -460,7 +489,7 @@ private fun ArenaHudHeader(
                             )
                         ) {
                             Text(
-                                text = "${gameState.comboCount}x",
+                                text = "${comboCount}x",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.tertiary,
                                 fontWeight = FontWeight.Bold,
@@ -486,7 +515,7 @@ private fun ArenaHudHeader(
                         modifier = Modifier.testTag("hud_pause_button")
                     ) {
                         Icon(
-                            imageVector = if (gameState.status == GameStatus.RUNNING) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            imageVector = if (isRunning) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                             contentDescription = stringResource(R.string.pause_game),
                             tint = MaterialTheme.colorScheme.onSurface
                         )
@@ -514,11 +543,11 @@ private fun ArenaHudHeader(
                     .height(24.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
-                val hasBuffs = gameState.activeBuffs.isNotEmpty()
-                val isBlitz = gameState.mode.isTimedBlitz
+                val hasBuffs = activeBuffs.isNotEmpty()
+                val isBlitz = isTimedBlitz
 
                 if (hasBuffs || isBlitz) {
-                    val isCrowded = gameState.activeBuffs.size + (if (isBlitz) 1 else 0) >= 3
+                    val isCrowded = activeBuffs.size + (if (isBlitz) 1 else 0) >= 3
                     Row(
                         modifier = if (isCrowded) {
                             Modifier
@@ -532,11 +561,11 @@ private fun ArenaHudHeader(
                     ) {
                         if (isBlitz) {
                             CompactBlitzTimerChip(
-                                remainingMillis = gameState.remainingBlitzMillis,
+                                remainingMillis = remainingBlitzMillis,
                                 modifier = if (isCrowded) Modifier else Modifier.weight(if (hasBuffs) 0.9f else 1f)
                             )
                         }
-                        gameState.activeBuffs.forEach { buff ->
+                        activeBuffs.forEach { buff ->
                             CompactBuffChip(
                                 buff = buff,
                                 compact = isCrowded,
@@ -557,28 +586,26 @@ private fun ArenaHudHeader(
                     ) {
                         val poisonBadge = if (poisonEnabled) " • ☠ POISON" else ""
                         Text(
-                            text = "${gameState.mode.title.uppercase()} • ${gameState.difficulty.title.uppercase()}$poisonBadge",
+                            text = "${modeTitle.uppercase()} • ${difficultyTitle.uppercase()}$poisonBadge",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (gameState.comboCount > 1) {
-                            val comboRem = (1f - (gameState.ticksSinceLastEat.toFloat() / gameState.comboWindowTicks.coerceAtLeast(1).toFloat()))
-                                .coerceIn(0f, 1f)
+                        if (comboCount > 1) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
-                                    text = "${gameState.comboCount}x CHAIN",
+                                    text = "${comboCount}x CHAIN",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.tertiary,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1
                                 )
                                 LinearProgressIndicator(
-                                    progress = { comboRem },
+                                    progress = { comboRemainingFraction },
                                     modifier = Modifier
                                         .width(56.dp)
                                         .height(4.dp)
@@ -589,7 +616,7 @@ private fun ArenaHudHeader(
                             }
                         } else {
                             Text(
-                                text = "${gameState.boardWidth}×${gameState.boardHeight} GRID",
+                                text = "${boardWidth}×${boardHeight} GRID",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
                                 maxLines = 1

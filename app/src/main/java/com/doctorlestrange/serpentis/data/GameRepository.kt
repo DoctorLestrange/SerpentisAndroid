@@ -2,6 +2,7 @@ package com.doctorlestrange.serpentis.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.compose.runtime.Immutable
 import com.doctorlestrange.serpentis.model.AchievementCatalog
 import com.doctorlestrange.serpentis.model.ActiveBuff
 import com.doctorlestrange.serpentis.model.AppAccent
@@ -31,6 +32,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlin.math.max
 
+@Immutable
 data class CareerStats(
     val totalRuns: Int = 0,
     val bestScoreOverall: Int = 0,
