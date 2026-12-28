@@ -608,9 +608,9 @@ class ExampleUnitTest {
         assertEquals(expectedPoints, outcome.state.score)
         assertEquals(3, outcome.state.foods.count { it.type == FoodType.CYBER_APPLE })
 
-        // Eat 12 apples in CLASSIC_NONE -> zero utility power-ups spawn (only CYBER_APPLE, GOLDEN_CORE, POISON_SKULL)
+        // Eat 20 apples in CLASSIC_NONE -> zero special orbs EVER spawn (no Golden Cores, no utility power-ups)
         state = outcome.state
-        repeat(12) {
+        repeat(20) {
             val h = state.snake.first()
             val target = h.step(state.direction)
             val safe = state.copy(
@@ -622,18 +622,120 @@ class ExampleUnitTest {
             )
             state = engine.stepTick(safe, customSettings).state
             assertTrue(
-                "No utility power-ups may spawn in CLASSIC_NONE",
-                state.foods.none { f ->
-                    f.type in listOf(
-                        FoodType.MAGNET_CORE,
-                        FoodType.CHRONO_SHARD,
-                        FoodType.PHASE_GHOST,
-                        FoodType.SCORE_OVERDRIVE,
-                        FoodType.SHRINK_CAPSULE
-                    )
-                }
+                "No special orbs (Golden Cores or power-ups) may spawn in CLASSIC_NONE",
+                state.foods.none { f -> f.type.isSpecialOrb }
             )
         }
+    }
+
+    @Test
+    fun `no powerups mode strips injected special orbs during stepTick and resizeBoardPreservingState`() {
+        val noPowerUpsSettings = GameSettings(gameMode = GameMode.CLASSIC, powerUpsMode = PowerUpsMode.CLASSIC_NONE)
+        val base = engine.createNewGame(noPowerUpsSettings).copy(status = GameStatus.RUNNING)
+        val stray = listOf(
+            SpawnedFood(1L, GridPoint(1, 1), FoodType.CYBER_APPLE, 0, null),
+            SpawnedFood(2L, GridPoint(2, 2), FoodType.GOLDEN_CORE, 0, 50),
+            SpawnedFood(3L, GridPoint(3, 3), FoodType.MAGNET_CORE, 0, 50),
+            SpawnedFood(4L, GridPoint(4, 4), FoodType.CHRONO_SHARD, 0, 50)
+        )
+        val injected = base.copy(foods = stray)
+        val stepped = engine.stepTick(injected, noPowerUpsSettings).state
+        assertTrue(stepped.foods.none { it.type.isSpecialOrb })
+
+        val resized = engine.resizeBoardPreservingState(injected, noPowerUpsSettings, newWidth = 15, newHeight = 15)
+        assertTrue(resized.foods.none { it.type.isSpecialOrb })
+    }
+
+    @Test
+    fun `all difficulty speed tiers never slow down as snake grows and respect dynamic scaling and chrono shard`() {
+        for (diff in Difficulty.entries) {
+            // Dynamic speed scaling ON: interval strictly non-increasing from len 3..80
+            val scalingSettings = GameSettings(difficulty = diff, dynamicSpeedScaling = true)
+            var prevInterval = diff.baseTickMs
+            for (len in 3..80) {
+                val snake = List(len) { i -> GridPoint(i % 20, i / 20) }
+                val state = engine.createNewGame(scalingSettings).copy(
+                    status = GameStatus.RUNNING,
+                    snake = listOf(GridPoint(10, 10)) + snake.drop(1).map { GridPoint((it.x + 1) % 20, (it.y + 1) % 20) },
+                    direction = Direction.RIGHT,
+                    obstacles = emptySet(),
+                    foods = listOf(SpawnedFood(1L, GridPoint(0, 0), FoodType.CYBER_APPLE, 0, null))
+                )
+                val next = engine.stepTick(state, scalingSettings).state
+                if (next.status == GameStatus.RUNNING) {
+                    assertTrue(
+                        "$diff slowed down at len=$len: ${next.currentTickIntervalMs} > $prevInterval",
+                        next.currentTickIntervalMs <= prevInterval
+                    )
+                    assertTrue(
+                        "$diff dropped below minTickMs at len=$len",
+                        next.currentTickIntervalMs >= diff.minTickMs
+                    )
+                    prevInterval = next.currentTickIntervalMs
+                }
+            }
+            assertEquals("$diff should reach minTickMs by len 80", diff.minTickMs, prevInterval)
+
+            // Dynamic speed scaling OFF: interval stays constant at baseTickMs
+            val flatSettings = GameSettings(difficulty = diff, dynamicSpeedScaling = false)
+            val longSnake = List(45) { i -> GridPoint(i % 20, (i / 20) + 1) }
+            val flatState = engine.createNewGame(flatSettings).copy(
+                status = GameStatus.RUNNING,
+                snake = longSnake,
+                direction = Direction.LEFT,
+                foods = listOf(SpawnedFood(1L, GridPoint(0, 0), FoodType.CYBER_APPLE, 0, null))
+            )
+            // Move head safely into open space
+            val safeFlat = flatState.copy(snake = listOf(GridPoint(10, 15)) + longSnake.drop(1), direction = Direction.RIGHT)
+            val flatNext = engine.stepTick(safeFlat, flatSettings).state
+            assertEquals(diff.baseTickMs, flatNext.currentTickIntervalMs)
+        }
+
+        // CHRONO_SHARD slows Hyper by 1.45x while active and restores exact scaled speed upon expiry
+        val hyperSettings = GameSettings(difficulty = Difficulty.HYPER, dynamicSpeedScaling = true)
+        val hyperSnake = List(43) { i -> GridPoint(i % 20, (i / 20) + 1) } // hits Hyper minTickMs (56ms)
+        val slowState = engine.createNewGame(hyperSettings).copy(
+            status = GameStatus.RUNNING,
+            snake = listOf(GridPoint(10, 15)) + hyperSnake.drop(1),
+            direction = Direction.RIGHT,
+            foods = listOf(SpawnedFood(1L, GridPoint(0, 0), FoodType.CYBER_APPLE, 0, null)),
+            activeBuffs = listOf(ActiveBuff(FoodType.CHRONO_SHARD, 1, 55))
+        )
+        val afterExpire = engine.stepTick(slowState, hyperSettings).state
+        assertEquals(Difficulty.HYPER.minTickMs, afterExpire.currentTickIntervalMs)
+    }
+
+    @Test
+    fun `matchesSettings detects every difficulty change and ignores visual settings`() {
+        val baseSettings = GameSettings()
+        val state = engine.createNewGame(baseSettings)
+        assertTrue(state.matchesSettings(baseSettings))
+
+        // Visual / comfort tweaks must NOT mark run as mismatched
+        assertTrue(
+            state.matchesSettings(
+                baseSettings.copy(
+                    showGridLines = false,
+                    smoothMovement = false,
+                    controlScheme = ControlScheme.SWIPE_ONLY,
+                    appThemeMode = AppThemeMode.AMOLED_BLACK,
+                    snakeSkin = SnakeSkin.SOLAR_FLARE,
+                    arenaTheme = ArenaTheme.NOKIA_LCD,
+                    soundEnabled = false,
+                    hapticsEnabled = false,
+                    swipeSensitivity = 1.4f
+                )
+            )
+        )
+
+        // Every difficulty-affecting change must return false
+        assertFalse(state.matchesSettings(baseSettings.copy(gameMode = GameMode.ZEN)))
+        assertFalse(state.matchesSettings(baseSettings.copy(difficulty = Difficulty.HYPER)))
+        assertFalse(state.matchesSettings(baseSettings.copy(dynamicSpeedScaling = false)))
+        assertFalse(state.matchesSettings(baseSettings.copy(poisonMode = PoisonMode.SINGLE)))
+        assertFalse(state.matchesSettings(baseSettings.copy(powerUpsMode = PowerUpsMode.CLASSIC_NONE)))
+        assertFalse(state.matchesSettings(baseSettings.copy(foodCountMode = FoodCountMode.TWO)))
+        assertFalse(state.matchesSettings(baseSettings.copy(boardSize = BoardSize.COMPACT)))
     }
 
     @Test

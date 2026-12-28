@@ -272,4 +272,51 @@ class DatabaseAndRepositoryTest {
             db.close()
         }
     }
+
+    @Test
+    fun `restoreSavedGame strips special orbs in CLASSIC_NONE and caps poison and apple counts`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val repo = GameRepository(db.gameDao(), context)
+            val saved = SavedGameEntity(
+                slotId = 1,
+                modeName = "CLASSIC",
+                difficultyName = "HYPER",
+                boardWidth = 20,
+                boardHeight = 20,
+                labyrinthLayoutName = "CROSSHAIR_PILLARS",
+                snakeEncoded = "10,10;9,10;8,10",
+                directionName = "RIGHT",
+                obstaclesEncoded = "",
+                portalsEncoded = "",
+                foodsEncoded = "1,1,1,CYBER_APPLE,0,-1;2,2,2,CYBER_APPLE,0,-1;3,3,3,GOLDEN_CORE,0,50;4,4,4,MAGNET_CORE,0,50;5,5,5,POISON_SKULL,0,40;6,6,6,POISON_SKULL,0,40",
+                buffsEncoded = "",
+                score = 100,
+                applesEaten = 5,
+                goldenEaten = 0,
+                powerUpsCollected = 0,
+                portalsUsed = 0,
+                comboCount = 1,
+                maxComboReached = 1,
+                ticksSinceLastEat = 0,
+                currentTick = 10,
+                currentTickIntervalMs = 96L,
+                remainingBlitzMillis = 120_000L,
+                elapsedPlayMillis = 960L,
+                pendingGrowth = 0,
+                poisonModeName = "SINGLE",
+                powerUpsModeName = "CLASSIC_NONE",
+                foodCountModeName = "ONE"
+            )
+            val restored = repo.restoreSavedGame(saved, highScoreForMode = 0)!!
+            assertTrue(restored.foods.none { it.type.isSpecialOrb })
+            assertEquals(1, restored.foods.count { it.type == FoodType.CYBER_APPLE })
+            assertEquals(1, restored.foods.count { it.type == FoodType.POISON_SKULL })
+        } finally {
+            db.close()
+        }
+    }
 }
