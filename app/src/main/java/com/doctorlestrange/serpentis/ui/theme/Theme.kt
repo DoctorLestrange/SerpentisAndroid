@@ -27,7 +27,7 @@ fun buildSerpentisColorScheme(
     systemInDarkTheme: Boolean
 ): Pair<ColorScheme, Boolean> {
     val effectiveIsDark = when (themeMode) {
-        AppThemeMode.DARK_GRAPHITE, AppThemeMode.MIDNIGHT_CYBER -> true
+        AppThemeMode.DARK_GRAPHITE, AppThemeMode.MIDNIGHT_CYBER, AppThemeMode.AMOLED_BLACK -> true
         AppThemeMode.SOFT_LIGHT -> false
         AppThemeMode.SYSTEM -> systemInDarkTheme
     }
@@ -60,6 +60,35 @@ fun buildSerpentisColorScheme(
                 onSurfaceVariant = PaperTextSecondary,
                 outline = PaperBorder,
                 outlineVariant = PaperElevated
+            )
+        }
+        themeMode == AppThemeMode.AMOLED_BLACK -> {
+            // Pure #000000 AMOLED Black Scheme (OLED pixels off on background & surface)
+            darkColorScheme(
+                primary = accent.darkPrimary,
+                onPrimary = accent.darkOnPrimary,
+                primaryContainer = accent.darkPrimaryContainer,
+                onPrimaryContainer = accent.darkOnPrimaryContainer,
+                secondary = accent.darkSecondary,
+                onSecondary = accent.darkOnSecondary,
+                secondaryContainer = accent.darkSecondaryContainer,
+                onSecondaryContainer = accent.darkOnSecondaryContainer,
+                tertiary = accent.darkTertiary,
+                onTertiary = AmoledBlack,
+                tertiaryContainer = accent.darkTertiaryContainer,
+                onTertiaryContainer = accent.darkTertiary,
+                error = CrimsonOrb,
+                onError = Color.White,
+                errorContainer = CrimsonDarkContainer,
+                onErrorContainer = CrimsonDarkOnContainer,
+                background = AmoledBlack,
+                onBackground = AmoledTextPrimary,
+                surface = AmoledBlack,
+                onSurface = AmoledTextPrimary,
+                surfaceVariant = AmoledCard,
+                onSurfaceVariant = AmoledTextSecondary,
+                outline = AmoledBorder,
+                outlineVariant = AmoledElevated
             )
         }
         themeMode == AppThemeMode.MIDNIGHT_CYBER -> {
@@ -150,7 +179,19 @@ fun SerpentisTheme(
 
     val colorScheme = if (useDynamicColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         if (isDark) {
-            dynamicDarkColorScheme(context)
+            val dynDark = dynamicDarkColorScheme(context)
+            // Keep background & surface truly #000000 when AMOLED Black is paired with Material You accents
+            if (themeMode == AppThemeMode.AMOLED_BLACK) {
+                dynDark.copy(
+                    background = AmoledBlack,
+                    surface = AmoledBlack,
+                    surfaceVariant = AmoledCard,
+                    outline = AmoledBorder,
+                    outlineVariant = AmoledElevated
+                )
+            } else {
+                dynDark
+            }
         } else {
             // Soften dynamic light background slightly so it remains gentle off-white on the eyes
             val dynLight = dynamicLightColorScheme(context)

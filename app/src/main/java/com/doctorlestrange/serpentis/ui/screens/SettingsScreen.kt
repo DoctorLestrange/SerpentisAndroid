@@ -96,7 +96,7 @@ fun SettingsScreen(
 
     val systemDark = isSystemInDarkTheme()
     val effectiveIsDark = when (settings.appThemeMode) {
-        AppThemeMode.DARK_GRAPHITE, AppThemeMode.MIDNIGHT_CYBER -> true
+        AppThemeMode.DARK_GRAPHITE, AppThemeMode.MIDNIGHT_CYBER, AppThemeMode.AMOLED_BLACK -> true
         AppThemeMode.SOFT_LIGHT -> false
         AppThemeMode.SYSTEM -> systemDark
     }

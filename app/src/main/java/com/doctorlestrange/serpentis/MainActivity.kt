@@ -227,7 +227,8 @@ fun SerpentisApp(
             bottomBar = {
                 if (!useNavRail) {
                     NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surface
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 0.dp
                     ) {
                         NAV_ITEMS.forEach { item ->
                             val selected = currentDestination == item.destination

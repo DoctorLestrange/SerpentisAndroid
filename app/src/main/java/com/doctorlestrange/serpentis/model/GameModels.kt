@@ -297,6 +297,7 @@ enum class AppThemeMode(
 ) {
     DARK_GRAPHITE("Dark Graphite", "Matte charcoal grey (Default)"),
     MIDNIGHT_CYBER("Midnight Cyber", "Classic deep obsidian navy"),
+    AMOLED_BLACK("AMOLED Black", "Pure #000000 true black"),
     SOFT_LIGHT("Soft Light", "Warm off-white, easy on eyes"),
     SYSTEM("Match Device", "Follows system light or dark")
 }
@@ -525,6 +526,17 @@ enum class ArenaTheme(
         gridLineColor = Color(0xFF321450),
         wallColor = Color(0xFFFF2A85),
         obstacleColor = Color(0xFF4A1E75)
+    ),
+    AMOLED_PURE_BLACK(
+        title = "AMOLED Black",
+        subtitle = "True #000000 Pitch Black",
+        boardBgStart = Color(0xFF000000),
+        boardBgEnd = Color(0xFF000000),
+        gridLineColor = Color(0xFF1A1A1F),
+        wallColor = Color(0xFFE5E7EB),
+        obstacleColor = Color(0xFF2D2D35),
+        isLightBoard = false,
+        recommendedSkin = null
     ),
     CARBON_TACTICAL(
         title = "Carbon Tactical",

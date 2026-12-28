@@ -58,6 +58,8 @@ import com.doctorlestrange.serpentis.model.ArenaTheme
 import com.doctorlestrange.serpentis.model.BoardSize
 import com.doctorlestrange.serpentis.model.GameSettings
 import com.doctorlestrange.serpentis.model.SnakeSkin
+import com.doctorlestrange.serpentis.ui.theme.AmoledBlack
+import com.doctorlestrange.serpentis.ui.theme.AmoledCard
 import com.doctorlestrange.serpentis.ui.theme.GraphiteCard
 import com.doctorlestrange.serpentis.ui.theme.GraphiteDeep
 import com.doctorlestrange.serpentis.ui.theme.ObsidianCard
@@ -82,7 +84,7 @@ fun WorkshopScreen(
 
     val systemDark = isSystemInDarkTheme()
     val effectiveIsDark = when (settings.appThemeMode) {
-        AppThemeMode.DARK_GRAPHITE, AppThemeMode.MIDNIGHT_CYBER -> true
+        AppThemeMode.DARK_GRAPHITE, AppThemeMode.MIDNIGHT_CYBER, AppThemeMode.AMOLED_BLACK -> true
         AppThemeMode.SOFT_LIGHT -> false
         AppThemeMode.SYSTEM -> systemDark
     }
@@ -146,7 +148,7 @@ fun WorkshopScreen(
             SectionHeader(
                 icon = Icons.Filled.ColorLens,
                 title = "APP INTERFACE THEME",
-                subtitle = "Choose Dark Graphite, Midnight Cyber, Soft Off-White, or follow device"
+                subtitle = "Dark Graphite, Midnight Cyber, AMOLED Black, Soft Light, or match device"
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -162,6 +164,9 @@ fun WorkshopScreen(
                                 onClick = { onSelectAppThemeMode(mode) },
                                 modifier = Modifier.weight(1f)
                             )
+                        }
+                        if (rowModes.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
                         }
                     }
                 }
@@ -278,7 +283,7 @@ fun WorkshopScreen(
             SectionHeader(
                 icon = Icons.Filled.Wallpaper,
                 title = "PLAY ARENA THEMES",
-                subtitle = "Includes Soft Paper (off-white), Graphite Matte (dark grey), Cyber & Retro LCD"
+                subtitle = "Applied separately — includes AMOLED Black, Soft Paper, Graphite, Cyber & Retro LCD"
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -294,6 +299,9 @@ fun WorkshopScreen(
                                 onClick = { onSelectArenaTheme(theme) },
                                 modifier = Modifier.weight(1f)
                             )
+                        }
+                        if (rowThemes.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
                         }
                     }
                 }
@@ -441,6 +449,7 @@ private fun AppThemeModeCard(
     val (bgSwatch, surfaceSwatch) = when (mode) {
         AppThemeMode.DARK_GRAPHITE -> GraphiteDeep to GraphiteCard
         AppThemeMode.MIDNIGHT_CYBER -> ObsidianDeep to ObsidianCard
+        AppThemeMode.AMOLED_BLACK -> AmoledBlack to AmoledCard
         AppThemeMode.SOFT_LIGHT -> PaperBg to PaperCard
         AppThemeMode.SYSTEM -> GraphiteDeep to PaperBg
     }

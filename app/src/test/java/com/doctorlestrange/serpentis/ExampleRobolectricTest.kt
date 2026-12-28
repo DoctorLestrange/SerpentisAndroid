@@ -101,7 +101,19 @@ class ExampleRobolectricTest {
             .performClick()
         composeTestRule.waitForIdle()
 
-        // Switch between Soft Paper (off-white board) and Graphite Matte (dark gray board)
+        // Switch between Soft Paper (off-white board), AMOLED Black, and Graphite Matte (dark gray board)
+        composeTestRule.onNodeWithTag("app_theme_amoled_black")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("theme_card_amoled_pure_black")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeTestRule.waitForIdle()
+
         composeTestRule.onNodeWithTag("theme_card_paper_minimal")
             .performScrollTo()
             .assertIsDisplayed()
@@ -116,6 +128,12 @@ class ExampleRobolectricTest {
 
         // Open Settings and verify quick theme & dynamic color controls
         composeTestRule.onNodeWithTag("nav_tab_settings").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("settings_theme_amoled_black")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("settings_theme_midnight_cyber")

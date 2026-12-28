@@ -384,6 +384,31 @@ class ExampleUnitTest {
     }
 
     @Test
+    fun `amoled pure black interface and arena themes use true black and work independently`() {
+        val (amoledScheme, isDark) = buildSerpentisColorScheme(
+            themeMode = AppThemeMode.AMOLED_BLACK,
+            accent = AppAccent.EMERALD_CYAN,
+            systemInDarkTheme = false
+        )
+        assertTrue("AMOLED_BLACK must always resolve to dark mode", isDark)
+        assertEquals("AMOLED background must be pure #000000", Color.Black, amoledScheme.background)
+        assertEquals("AMOLED surface must be pure #000000", Color.Black, amoledScheme.surface)
+
+        // Independent play arena theme
+        val amoledArena = ArenaTheme.AMOLED_PURE_BLACK
+        assertFalse(amoledArena.isLightBoard)
+        assertEquals(Color.Black, amoledArena.boardBgStart)
+        assertEquals(Color.Black, amoledArena.boardBgEnd)
+        assertNull("AMOLED arena should preserve user skin choice", amoledArena.recommendedSkin)
+
+        // Distinct from Graphite & Midnight Cyber
+        val (graphiteScheme, _) = buildSerpentisColorScheme(AppThemeMode.DARK_GRAPHITE, AppAccent.EMERALD_CYAN, false)
+        val (cyberScheme, _) = buildSerpentisColorScheme(AppThemeMode.MIDNIGHT_CYBER, AppAccent.EMERALD_CYAN, false)
+        assertNotEquals(graphiteScheme.background, amoledScheme.background)
+        assertNotEquals(cyberScheme.background, amoledScheme.background)
+    }
+
+    @Test
     fun `first food eaten starts combo at 1x and second food within window increments to 2x`() {
         val settings = GameSettings(gameMode = GameMode.CLASSIC)
         val base = engine.createNewGame(settings).copy(status = GameStatus.RUNNING)
