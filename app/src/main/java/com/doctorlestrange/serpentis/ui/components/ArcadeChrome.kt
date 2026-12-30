@@ -196,7 +196,7 @@ fun ArcadeButton(
     val isPressed by interactionSource.collectIsPressedAsState()
     val shape = rememberChamferShape(cut)
     val pressDepth by animateDpAsState(
-        targetValue = if (isPressed && enabled) lipHeight - 1.dp else 0.dp,
+        targetValue = if (isPressed && enabled) (lipHeight - 1.dp).coerceAtLeast(0.dp) else 0.dp,
         animationSpec = spring(stiffness = 1400f, dampingRatio = 0.75f),
         label = "arcade_btn_press"
     )
@@ -355,10 +355,6 @@ fun ArcadeIconButton(
     Box(
         modifier = modifier
             .minimumInteractiveComponentSize()
-            .size(size)
-            .clip(shape)
-            .background(if (isPressed) tint.copy(alpha = 0.22f) else containerColor)
-            .border(if (isPressed) 1.5.dp else 1.dp, if (isPressed) tint else borderColor, shape)
             .semantics {
                 role = Role.Button
                 this.contentDescription = contentDescription
@@ -371,12 +367,21 @@ fun ArcadeIconButton(
             ),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(20.dp)
-        )
+        Box(
+            modifier = Modifier
+                .size(size)
+                .clip(shape)
+                .background(if (isPressed) tint.copy(alpha = 0.22f) else containerColor)
+                .border(if (isPressed) 1.5.dp else 1.dp, if (isPressed) tint else borderColor, shape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(20.dp)
+            )
+        }
     }
 }
 
@@ -466,7 +471,7 @@ fun ArcadeMeterBar(
     trackColor: Color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
     height: Dp = 7.dp
 ) {
-    val clamped = progress.coerceIn(0f, 1f)
+    val clamped = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
     Canvas(
         modifier = modifier
             .fillMaxWidth()
@@ -544,7 +549,8 @@ fun <T> ArcadeSegmentedSelector(
                     text = titleFor(option),
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        fontSize = 10.sp
+                        fontSize = 9.sp,
+                        letterSpacing = 0.sp
                     ),
                     color = if (isSelected) accentColor else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -706,7 +712,10 @@ fun ArcadeToggleRow(
     modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Switch) { onCheckedChange(!checked) }
+            .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {

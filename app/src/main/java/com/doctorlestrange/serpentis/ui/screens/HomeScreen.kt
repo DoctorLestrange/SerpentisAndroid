@@ -965,7 +965,7 @@ private fun CustomizeDifficultyDialog(
                     }
 
                     ArcadeMeterBar(
-                        progress = breakdown.normalizedDifficulty,
+                        progress = multiplierProgressSafe(breakdown.normalizedDifficulty),
                         color = ratingColor,
                         segments = 18,
                         height = 7.dp
@@ -1562,7 +1562,7 @@ fun TacticalManualDialog(
                             ) {
                                 Text(
                                     text = food.symbol,
-                                    color = Color.Black,
+                                    color = if (food.color.luminance() > 0.4f) Color.Black else Color.White,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold
                                 )
