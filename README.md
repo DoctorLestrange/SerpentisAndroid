@@ -18,14 +18,14 @@
   <table>
     <tr>
       <td align="center">
-        <img src="screenshots/screenshot_1.png" alt="Serpentis Arcade Home & Launcher" width="280" />
+        <img src="screenshots/screenshot_1.png" alt="Serpentis Tactical Arcade Title Hub" width="280" />
         <br />
-        <sub><b>Arcade Home & Launcher</b> — Modes, Speed Tiers, Controls & Poison Toggle</sub>
+        <sub><b>Tactical Arcade Title Hub</b> — Live Demo Serpent, Mode Posters, Speed Tiers & Rules</sub>
       </td>
       <td align="center">
-        <img src="screenshots/screenshot_2.png" alt="Serpentis Live Gameplay Arena" width="280" />
+        <img src="screenshots/screenshot_2.png" alt="Serpentis Full-Screen Gameplay Arena" width="280" />
         <br />
-        <sub><b>Live Arena Gameplay</b> — Fixed-Height HUD, Wrap-Around Grid & Power-Ups</sub>
+        <sub><b>Full-Screen Arena Gameplay</b> — Floating HUD, Sculpted Serpent, Timed Power-Ups & Swipe Controls</sub>
       </td>
     </tr>
   </table>
@@ -170,8 +170,8 @@ Serpentis/
 ├── dist/
 │   └── readme_dist.md                           # Pre-built APK download & local output directory
 ├── screenshots/
-│   ├── screenshot_1.png                         # Arcade Home & Launcher preview
-│   └── screenshot_2.png                         # Live Arena Gameplay preview
+│   ├── screenshot_1.png                         # Tactical Arcade Title Hub preview
+│   └── screenshot_2.png                         # Full-Screen Arena Gameplay preview
 ├── .github/workflows/
 │   ├── android-ci.yml                           # GitHub Actions CI & test verification
 │   └── release.yml                              # Automated versioned APK release (e.g. v0.4.1)
