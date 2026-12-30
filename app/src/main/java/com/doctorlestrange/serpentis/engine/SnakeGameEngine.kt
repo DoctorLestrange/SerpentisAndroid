@@ -57,6 +57,23 @@ class SnakeGameEngine(
     private var nextEntityId = 1L
     private var occupancyBuffer = BooleanArray(0)
 
+    /**
+     * Advances the internal ID generator past all IDs present in a restored saved game
+     * so newly spawned foods/bursts can never collide with existing ones.
+     */
+    fun syncNextEntityId(state: GameState) {
+        var maxId = nextEntityId - 1L
+        for (i in 0 until state.foods.size) {
+            val id = state.foods[i].id
+            if (id > maxId) maxId = id
+        }
+        for (i in 0 until state.recentBursts.size) {
+            val id = state.recentBursts[i].id
+            if (id > maxId) maxId = id
+        }
+        nextEntityId = (maxId + 1L).coerceAtLeast(1L)
+    }
+
     private fun acquireOccupancyMask(width: Int, height: Int): BooleanArray {
         val needed = width * height
         val buf = occupancyBuffer
@@ -494,6 +511,7 @@ class SnakeGameEngine(
                 previousSnake = currentSnake,
                 direction = activeDirection,
                 queuedDirections = remainingQueue,
+                currentTick = nextTick,
                 elapsedPlayMillis = newElapsedMillis,
                 status = GameStatus.GAME_OVER,
                 deathReason = DeathReason.POISON_CONSUMED

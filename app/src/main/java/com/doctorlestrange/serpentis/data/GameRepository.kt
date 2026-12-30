@@ -218,7 +218,7 @@ class GameRepository(
         val height = saved.boardHeight.coerceIn(10, 48)
 
         val snake = decodePoints(saved.snakeEncoded).filter { it.isInside(width, height) }
-        if (snake.size < 2) return null
+        if (snake.size < 2 || snake.size != snake.distinct().size) return null
 
         val mode = runCatching { GameMode.valueOf(saved.modeName) }.getOrDefault(GameMode.CLASSIC)
         val difficulty = runCatching { Difficulty.valueOf(saved.difficultyName) }.getOrDefault(Difficulty.ARCADE)
@@ -368,7 +368,7 @@ class GameRepository(
         } ?: BoardSize.STANDARD
         val controlScheme = prefs.getString("controlScheme", null)?.let {
             runCatching { ControlScheme.valueOf(it) }.getOrNull()
-        } ?: ControlScheme.DPAD
+        } ?: ControlScheme.SWIPE_ONLY
         val appThemeMode = prefs.getString("appThemeMode", null)?.let {
             runCatching { AppThemeMode.valueOf(it) }.getOrNull()
         } ?: AppThemeMode.DARK_GRAPHITE

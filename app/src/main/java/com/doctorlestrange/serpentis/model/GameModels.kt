@@ -6,6 +6,7 @@ import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import java.util.Locale
 
 @Immutable
 data class GridPoint(val x: Int, val y: Int) {
@@ -799,7 +800,7 @@ data class ScoreMultiplierBreakdown(
     fun formatTotal(): String = formatMultiplier(totalMultiplier)
 
     companion object {
-        fun formatMultiplier(value: Float): String = "%.2f×".format(value)
+        fun formatMultiplier(value: Float): String = String.format(Locale.ROOT, "%.2f×", value)
     }
 }
 
@@ -814,8 +815,8 @@ object ScoreMultiplierCalculator {
     const val MAX_TOTAL_MULTIPLIER = 6.00f
 
     fun computeAreaMultiplier(boardWidth: Int, boardHeight: Int): Float {
-        val cells = (boardWidth.coerceAtLeast(1) * boardHeight.coerceAtLeast(1)).coerceIn(100, 2304).toFloat()
-        return (BASELINE_AREA_CELLS / cells).toDouble().pow(AREA_EXPONENT).toFloat()
+        val cells = (boardWidth.coerceAtLeast(1) * boardHeight.coerceAtLeast(1)).coerceIn(100, 2304).toDouble()
+        return (BASELINE_AREA_CELLS.toDouble() / cells).pow(AREA_EXPONENT).toFloat()
             .coerceIn(MIN_AREA_MULTIPLIER, MAX_AREA_MULTIPLIER)
     }
 
@@ -839,15 +840,15 @@ object ScoreMultiplierCalculator {
         val powerUpsMult = powerUpsMode.scoreMultiplier
         val foodMult = foodCountMode.scoreMultiplier
 
-        val rawProduct = modeMult *
-            layoutMult *
-            speedMult *
-            scalingMult *
-            areaMult *
-            poisonMult *
-            powerUpsMult *
-            foodMult
-        val roundedTotal = ((rawProduct.coerceIn(MIN_TOTAL_MULTIPLIER, MAX_TOTAL_MULTIPLIER)) * 100f)
+        val rawProduct = modeMult.toDouble() *
+            layoutMult.toDouble() *
+            speedMult.toDouble() *
+            scalingMult.toDouble() *
+            areaMult.toDouble() *
+            poisonMult.toDouble() *
+            powerUpsMult.toDouble() *
+            foodMult.toDouble()
+        val roundedTotal = ((rawProduct.coerceIn(MIN_TOTAL_MULTIPLIER.toDouble(), MAX_TOTAL_MULTIPLIER.toDouble())) * 100.0)
             .roundToInt() / 100f
 
         val rating = ratingForMultiplier(roundedTotal)
@@ -912,7 +913,7 @@ data class GameSettings(
     val poisonMode: PoisonMode = PoisonMode.OFF,
     val powerUpsMode: PowerUpsMode = PowerUpsMode.STANDARD,
     val foodCountMode: FoodCountMode = FoodCountMode.ONE,
-    val controlScheme: ControlScheme = ControlScheme.DPAD,
+    val controlScheme: ControlScheme = ControlScheme.SWIPE_ONLY,
     val appThemeMode: AppThemeMode = AppThemeMode.DARK_GRAPHITE,
     val appAccent: AppAccent = AppAccent.EMERALD_CYAN,
     val useDynamicColors: Boolean = false,
