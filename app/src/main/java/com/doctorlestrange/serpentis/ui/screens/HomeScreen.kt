@@ -5,12 +5,13 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,37 +22,31 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.LocalFlorist
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +54,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -68,10 +64,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.doctorlestrange.serpentis.R
@@ -88,6 +84,22 @@ import com.doctorlestrange.serpentis.model.PoisonMode
 import com.doctorlestrange.serpentis.model.PowerUpsMode
 import com.doctorlestrange.serpentis.model.ScoreMultiplierBreakdown
 import com.doctorlestrange.serpentis.model.ScoreMultiplierCalculator
+import com.doctorlestrange.serpentis.ui.components.ArcadeBadge
+import com.doctorlestrange.serpentis.ui.components.ArcadeButton
+import com.doctorlestrange.serpentis.ui.components.ArcadeChip
+import com.doctorlestrange.serpentis.ui.components.ArcadeIconButton
+import com.doctorlestrange.serpentis.ui.components.ArcadeMeterBar
+import com.doctorlestrange.serpentis.ui.components.ArcadeOutlineButton
+import com.doctorlestrange.serpentis.ui.components.ArcadePanel
+import com.doctorlestrange.serpentis.ui.components.ArcadeSectionHeader
+import com.doctorlestrange.serpentis.ui.components.ArcadeSegmentedSelector
+import com.doctorlestrange.serpentis.ui.components.ArcadeToggleRow
+import com.doctorlestrange.serpentis.ui.components.HomeDemoCanvas
+import com.doctorlestrange.serpentis.ui.components.ModePosterCard
+import com.doctorlestrange.serpentis.ui.components.SerpentisEmblem
+import com.doctorlestrange.serpentis.ui.components.calibrateOnSurface
+import com.doctorlestrange.serpentis.ui.components.computeArcadeRank
+import com.doctorlestrange.serpentis.ui.components.rememberChamferShape
 
 @Composable
 fun HomeScreen(
@@ -105,6 +117,10 @@ fun HomeScreen(
     onSetPowerUpsMode: (PowerUpsMode) -> Unit,
     onSetFoodCountMode: (FoodCountMode) -> Unit,
     onResetDifficultyDefaults: () -> Unit,
+    onToggleSound: () -> Unit,
+    onOpenWorkshop: () -> Unit,
+    onOpenRecords: () -> Unit,
+    onOpenSettings: () -> Unit,
     onLaunchArena: () -> Unit,
     onResumeSavedGame: () -> Unit,
     onDiscardSavedGame: () -> Unit,
@@ -119,289 +135,231 @@ fun HomeScreen(
         ScoreMultiplierCalculator.calculate(settings, gridW, gridH)
     }
     val ratingColor = calibratedRatingColor(multiplierBreakdown.rating.color)
+    val rankInfo = remember(careerStats) { computeArcadeRank(careerStats) }
+    val bgColor = MaterialTheme.colorScheme.background
+    val isLightBg = bgColor.luminance() > 0.5f
 
-    Box(
-        modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .background(bgColor)
     ) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 640.dp)
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            // 1. Hero Marquee Banner
-            HeroBannerCard(
-                onOpenManual = { showManualDialog = true }
+        val isWideLayout = maxWidth >= 680.dp
+
+        // Subtle atmospheric hero illustration silhouette behind top title (skipped on pure light & AMOLED)
+        if (!isLightBg && bgColor != Color.Black) {
+            Image(
+                painter = painterResource(id = R.drawable.img_viper_hero_banner),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(260.dp)
+                    .alpha(0.16f)
             )
+        }
 
-            // 2. Saved Game Resume Banner (if active paused game exists)
-            AnimatedVisibility(visible = savedGame != null) {
-                if (savedGame != null) {
-                    SavedRunCard(
-                        savedGame = savedGame,
-                        currentSettings = settings,
-                        previewGridDimensions = previewGridDimensions,
-                        onResume = onResumeSavedGame,
-                        onDiscard = { showDiscardSavedDialog = true }
-                    )
-                }
-            }
+        // Living autonomous demo serpent canvas using the player's equipped skin & arena theme
+        HomeDemoCanvas(
+            skin = settings.snakeSkin,
+            arenaTheme = settings.arenaTheme,
+            backgroundColor = bgColor,
+            reducedMotion = settings.reducedMotion,
+            modifier = Modifier.fillMaxSize()
+        )
 
-            // 3. Primary Launch Card (clean & uncluttered)
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                ),
-                shape = RoundedCornerShape(20.dp)
+        if (isWideLayout) {
+            // Two-column arcade cabinet hub for tablets & landscape phones
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 20.dp, vertical = 10.dp)
             ) {
-                Column(
+                TopUtilityStrip(
+                    rankTitle = rankInfo.title,
+                    rankColor = calibrateOnSurface(rankInfo.tierColor),
+                    rankProgress = rankInfo.progressToNext,
+                    bestScore = careerStats.bestScoreOverall,
+                    soundEnabled = settings.soundEnabled,
+                    onOpenRecords = onOpenRecords,
+                    onToggleSound = onToggleSound,
+                    onOpenManual = { showManualDialog = true },
+                    onOpenSettings = onOpenSettings
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "SELECT ARENA MODE",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = settings.gameMode.title,
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        Surface(
-                            color = ratingColor.copy(alpha = 0.16f),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier
-                                .border(1.dp, ratingColor.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
-                                .clickable { showCustomizeDialog = true }
-                                .testTag("home_multiplier_badge")
-                        ) {
-                            Text(
-                                text = "${multiplierBreakdown.formatTotal()} PTS",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = ratingColor,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                            )
-                        }
-                    }
-
-                    // Horizontal Mode Cards
-                    Row(
+                    Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            .weight(0.9f)
+                            .verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(18.dp)
                     ) {
-                        GameMode.entries.forEach { mode ->
-                            val selected = mode == settings.gameMode
-                            val modeHigh = careerStats.highScoreByMode[mode] ?: 0
-                            ModeSelectionCard(
-                                mode = mode,
-                                highScore = modeHigh,
-                                selected = selected,
-                                onClick = { onSelectMode(mode) }
-                            )
-                        }
+                        TitleEmblemHeader(
+                            primaryColor = MaterialTheme.colorScheme.primary,
+                            secondaryColor = MaterialTheme.colorScheme.secondary
+                        )
+                        HeroPlayBlock(
+                            settings = settings,
+                            gridW = gridW,
+                            gridH = gridH,
+                            breakdown = multiplierBreakdown,
+                            onLaunch = onLaunchArena
+                        )
+                        HomeBottomDock(
+                            onOpenWorkshop = onOpenWorkshop,
+                            onOpenRecords = onOpenRecords,
+                            onOpenCustomize = { showCustomizeDialog = true }
+                        )
                     }
-
-                    Text(
-                        text = settings.gameMode.description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    // Speed Engine Tier Quick Selector
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Speed,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = "SPEED ENGINE TIER",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.secondary
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Difficulty.entries.forEach { diff ->
-                                val isSelected = settings.difficulty == diff
-                                FilterChip(
-                                    selected = isSelected,
-                                    onClick = { onSelectDifficulty(diff) },
-                                    label = {
-                                        Text(
-                                            text = "${diff.title} (${ScoreMultiplierBreakdown.formatMultiplier(diff.scoreMultiplier)})",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            maxLines = 1,
-                                            softWrap = false
-                                        )
-                                    },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
-                                    ),
-                                    modifier = Modifier.testTag("diff_chip_${diff.name.lowercase()}")
+                    Column(
+                        modifier = Modifier
+                            .weight(1.1f)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        AnimatedVisibility(visible = savedGame != null) {
+                            if (savedGame != null) {
+                                SavedRunCard(
+                                    savedGame = savedGame,
+                                    currentSettings = settings,
+                                    previewGridDimensions = previewGridDimensions,
+                                    onResume = onResumeSavedGame,
+                                    onDiscard = { showDiscardSavedDialog = true }
                                 )
                             }
                         }
-                    }
-
-                    // Compact Difficulty & Multiplier Summary Bar (opens Customize Popup)
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .border(
-                                width = 1.dp,
-                                color = ratingColor.copy(alpha = 0.45f),
-                                shape = RoundedCornerShape(14.dp)
-                            )
-                            .clickable { showCustomizeDialog = true }
-                            .testTag("home_customize_button"),
-                        color = MaterialTheme.colorScheme.surface,
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        text = multiplierBreakdown.rating.title.uppercase(),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = ratingColor,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = multiplierBreakdown.formatTotal(),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Tune,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = "Customize",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-
-                            LinearProgressIndicator(
-                                progress = { multiplierBreakdown.normalizedDifficulty },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(5.dp)
-                                    .clip(RoundedCornerShape(3.dp)),
-                                color = ratingColor,
-                                trackColor = MaterialTheme.colorScheme.surfaceVariant
-                            )
-
-                            val summaryParts = buildList {
-                                add(if (settings.fullAreaGrid) "Full ${gridW}×${gridH}" else "${gridW}×${gridH}")
-                                if (settings.gameMode == GameMode.LABYRINTH) add(settings.labyrinthLayout.title)
-                                add(if (settings.dynamicSpeedScaling) "Scaling On" else "Flat Speed")
-                                if (settings.poisonMode != PoisonMode.OFF) add("☠ ${settings.poisonMode.shortLabel}")
-                                if (settings.powerUpsMode != PowerUpsMode.STANDARD) add("Power-Ups: ${settings.powerUpsMode.shortLabel}")
-                                if (settings.foodCountMode != FoodCountMode.ONE) add(settings.foodCountMode.title)
-                            }
-                            Text(
-                                text = summaryParts.joinToString(" • "),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    // Primary Launch CTA
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Button(
-                            onClick = onLaunchArena,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(56.dp)
-                                .testTag("launch_arena_button"),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary
-                            )
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.PlayArrow,
-                                contentDescription = null,
-                                modifier = Modifier.size(26.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(R.string.start_new_run),
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Text(
-                            text = "${settings.gameMode.title} • ${settings.difficulty.title} • ${multiplierBreakdown.formatTotal()} ${multiplierBreakdown.rating.title}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        ModeCarouselBlock(
+                            settings = settings,
+                            careerStats = careerStats,
+                            onSelectMode = onSelectMode
+                        )
+                        SpeedTierBlock(
+                            selectedDifficulty = settings.difficulty,
+                            onSelectDifficulty = onSelectDifficulty
+                        )
+                        MultiplierSummaryStrip(
+                            settings = settings,
+                            gridW = gridW,
+                            gridH = gridH,
+                            breakdown = multiplierBreakdown,
+                            ratingColor = ratingColor,
+                            onOpenCustomize = { showCustomizeDialog = true }
                         )
                     }
                 }
             }
+        } else {
+            // Single-screen portrait Game Title Hub
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = 8.dp, bottom = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                // 1. Translucent Top Utility Strip
+                TopUtilityStrip(
+                    rankTitle = rankInfo.title,
+                    rankColor = calibrateOnSurface(rankInfo.tierColor),
+                    rankProgress = rankInfo.progressToNext,
+                    bestScore = careerStats.bestScoreOverall,
+                    soundEnabled = settings.soundEnabled,
+                    onOpenRecords = onOpenRecords,
+                    onToggleSound = onToggleSound,
+                    onOpenManual = { showManualDialog = true },
+                    onOpenSettings = onOpenSettings,
+                    modifier = Modifier.padding(horizontal = 14.dp)
+                )
 
-            // 4. Career Telemetry Summary
-            CareerTelemetrySection(careerStats = careerStats)
+                // Scrollable middle play-setup area (fits comfortably on standard phones with zero scroll)
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .widthIn(max = 520.dp)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    // 2. Hero Title Emblem over live animated serpent
+                    TitleEmblemHeader(
+                        primaryColor = MaterialTheme.colorScheme.primary,
+                        secondaryColor = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                    )
+
+                    // 3. Saved Run Resume Banner (when a paused run exists)
+                    AnimatedVisibility(visible = savedGame != null) {
+                        if (savedGame != null) {
+                            SavedRunCard(
+                                savedGame = savedGame,
+                                currentSettings = settings,
+                                previewGridDimensions = previewGridDimensions,
+                                onResume = onResumeSavedGame,
+                                onDiscard = { showDiscardSavedDialog = true },
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+
+                    // 4. Visual Mode Poster Carousel
+                    ModeCarouselBlock(
+                        settings = settings,
+                        careerStats = careerStats,
+                        onSelectMode = onSelectMode,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+
+                    // 5. All-4-visible Tactile Speed Bar + Multiplier/Customize Bar + Hero PLAY Button
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        SpeedTierBlock(
+                            selectedDifficulty = settings.difficulty,
+                            onSelectDifficulty = onSelectDifficulty
+                        )
+
+                        MultiplierSummaryStrip(
+                            settings = settings,
+                            gridW = gridW,
+                            gridH = gridH,
+                            breakdown = multiplierBreakdown,
+                            ratingColor = ratingColor,
+                            onOpenCustomize = { showCustomizeDialog = true }
+                        )
+
+                        Spacer(modifier = Modifier.height(2.dp))
+
+                        HeroPlayBlock(
+                            settings = settings,
+                            gridW = gridW,
+                            gridH = gridH,
+                            breakdown = multiplierBreakdown,
+                            onLaunch = onLaunchArena
+                        )
+                    }
+                }
+
+                // 6. Compact 3-Button Arcade Bottom Dock (replaces generic M3 NavigationBar)
+                HomeBottomDock(
+                    onOpenWorkshop = onOpenWorkshop,
+                    onOpenRecords = onOpenRecords,
+                    onOpenCustomize = { showCustomizeDialog = true },
+                    modifier = Modifier
+                        .widthIn(max = 520.dp)
+                        .padding(horizontal = 14.dp)
+                )
+            }
         }
     }
 
@@ -430,34 +388,477 @@ fun HomeScreen(
     }
 
     if (showDiscardSavedDialog && savedGame != null) {
-        AlertDialog(
-            onDismissRequest = { showDiscardSavedDialog = false },
-            title = { Text("Discard Saved Run?") },
-            text = {
+        ArcadeConfirmDialog(
+            title = "Discard Saved Run?",
+            message = run {
                 val modeDisplay = runCatching { GameMode.valueOf(savedGame.modeName).title }
                     .getOrDefault(savedGame.modeName)
-                Text("Remove your paused $modeDisplay session (Score ${savedGame.score}) permanently?")
+                "Remove your paused $modeDisplay session (Score ${savedGame.score}) permanently?"
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showDiscardSavedDialog = false
-                        onDiscardSavedGame()
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
-                    ),
-                    modifier = Modifier.testTag("confirm_discard_saved_button")
-                ) {
-                    Text("Discard")
-                }
+            confirmLabel = "DISCARD",
+            isDestructive = true,
+            confirmTestTag = "confirm_discard_saved_button",
+            onConfirm = {
+                showDiscardSavedDialog = false
+                onDiscardSavedGame()
             },
-            dismissButton = {
-                TextButton(onClick = { showDiscardSavedDialog = false }) {
-                    Text("Cancel")
+            onDismiss = { showDiscardSavedDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun TopUtilityStrip(
+    rankTitle: String,
+    rankColor: Color,
+    rankProgress: Float,
+    bestScore: Int,
+    soundEnabled: Boolean,
+    onOpenRecords: () -> Unit,
+    onToggleSound: () -> Unit,
+    onOpenManual: () -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        // Player Rank & Record Pill (tappable -> Records)
+        ArcadePanel(
+            cut = 8.dp,
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+            borderColor = rankColor.copy(alpha = 0.55f),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier
+                .clickable(onClick = onOpenRecords)
+                .testTag("home_rank_pill")
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.EmojiEvents,
+                    contentDescription = null,
+                    tint = rankColor,
+                    modifier = Modifier.size(16.dp)
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = rankTitle,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 10.sp,
+                                letterSpacing = 0.8.sp
+                            ),
+                            color = rankColor,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "★$bestScore",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
+                        )
+                    }
+                    ArcadeMeterBar(
+                        progress = rankProgress,
+                        color = rankColor,
+                        segments = 8,
+                        height = 3.dp,
+                        modifier = Modifier.width(88.dp)
+                    )
                 }
             }
+        }
+
+        // Right Utility Icon Trio
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ArcadeIconButton(
+                icon = if (soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                contentDescription = if (soundEnabled) "Mute Audio" else "Unmute Audio",
+                onClick = onToggleSound,
+                size = 42.dp,
+                tint = if (soundEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("home_sound_toggle")
+            )
+            ArcadeIconButton(
+                icon = Icons.AutoMirrored.Filled.HelpOutline,
+                contentDescription = "Tactical Manual",
+                onClick = onOpenManual,
+                size = 42.dp,
+                tint = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.testTag("open_manual_button")
+            )
+            ArcadeIconButton(
+                icon = Icons.Filled.Settings,
+                contentDescription = "Settings",
+                onClick = onOpenSettings,
+                size = 42.dp,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.testTag("nav_tab_settings")
+            )
+        }
+    }
+}
+
+@Composable
+private fun TitleEmblemHeader(
+    primaryColor: Color,
+    secondaryColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            SerpentisEmblem(
+                primaryColor = primaryColor,
+                secondaryColor = secondaryColor,
+                modifier = Modifier.size(44.dp)
+            )
+            Text(
+                text = "SERPENTIS",
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontSize = 38.sp,
+                    letterSpacing = 4.sp
+                ),
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(24.dp)
+                    .height(2.dp)
+                    .background(primaryColor.copy(alpha = 0.7f))
+            )
+            Text(
+                text = "TACTICAL ARCADE",
+                style = MaterialTheme.typography.labelMedium.copy(
+                    letterSpacing = 2.6.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = secondaryColor,
+                maxLines = 1
+            )
+            Box(
+                modifier = Modifier
+                    .width(24.dp)
+                    .height(2.dp)
+                    .background(secondaryColor.copy(alpha = 0.7f))
+            )
+        }
+    }
+}
+
+@Composable
+private fun ModeCarouselBlock(
+    settings: GameSettings,
+    careerStats: CareerStats,
+    onSelectMode: (GameMode) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        ArcadeSectionHeader(
+            title = "Select Mode",
+            accentColor = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 14.dp)
+        )
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            items(GameMode.entries, key = { it.name }) { mode ->
+                ModePosterCard(
+                    mode = mode,
+                    highScore = careerStats.highScoreByMode[mode] ?: 0,
+                    selected = mode == settings.gameMode,
+                    skin = settings.snakeSkin,
+                    arenaTheme = settings.arenaTheme,
+                    onClick = { onSelectMode(mode) }
+                )
+            }
+        }
+        Text(
+            text = settings.gameMode.description,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 14.dp)
+        )
+    }
+}
+
+@Composable
+private fun SpeedTierBlock(
+    selectedDifficulty: Difficulty,
+    onSelectDifficulty: (Difficulty) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Speed,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = "SPEED ENGINE",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.2.sp
+                ),
+                color = MaterialTheme.colorScheme.secondary
+            )
+        }
+        ArcadeSegmentedSelector(
+            options = Difficulty.entries,
+            selected = selectedDifficulty,
+            titleFor = { it.title.uppercase() },
+            subtitleFor = { ScoreMultiplierBreakdown.formatMultiplier(it.scoreMultiplier) },
+            tagFor = { "diff_chip_${it.name.lowercase()}" },
+            onSelect = onSelectDifficulty,
+            accentColor = MaterialTheme.colorScheme.secondary
+        )
+    }
+}
+
+@Composable
+private fun MultiplierSummaryStrip(
+    settings: GameSettings,
+    gridW: Int,
+    gridH: Int,
+    breakdown: ScoreMultiplierBreakdown,
+    ratingColor: Color,
+    onOpenCustomize: () -> Unit
+) {
+    ArcadePanel(
+        cut = 9.dp,
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+        borderColor = ratingColor.copy(alpha = 0.52f),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpenCustomize)
+            .testTag("home_customize_button")
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ArcadeBadge(
+                        text = breakdown.rating.title.uppercase(),
+                        color = ratingColor
+                    )
+                    Text(
+                        text = "${breakdown.formatTotal()} PTS",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Tune,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = "CUSTOMIZE",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp
+                        ),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+
+            ArcadeMeterBar(
+                progress = multiplierProgressSafe(breakdown.normalizedDifficulty),
+                color = ratingColor,
+                segments = 16,
+                height = 5.dp
+            )
+
+            val summaryParts = buildList {
+                add(if (settings.fullAreaGrid) "FULL ${gridW}×${gridH}" else "${gridW}×${gridH}")
+                if (settings.gameMode == GameMode.LABYRINTH) add(settings.labyrinthLayout.title.uppercase())
+                add(if (settings.dynamicSpeedScaling) "SCALING ON" else "FLAT SPEED")
+                if (settings.poisonMode != PoisonMode.OFF) add("☠ ${settings.poisonMode.shortLabel.uppercase()}")
+                if (settings.powerUpsMode != PowerUpsMode.STANDARD) add("PU: ${settings.powerUpsMode.shortLabel.uppercase()}")
+                if (settings.foodCountMode != FoodCountMode.ONE) add("${settings.foodCountMode.appleCount} APPLES")
+            }
+            Text(
+                text = summaryParts.joinToString(" • "),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+private fun multiplierProgressSafe(raw: Float): Float = if (raw.isFinite()) raw.coerceIn(0f, 1f) else 0f
+
+@Composable
+private fun HeroPlayBlock(
+    settings: GameSettings,
+    gridW: Int,
+    gridH: Int,
+    breakdown: ScoreMultiplierBreakdown,
+    onLaunch: () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        ArcadeButton(
+            onClick = onLaunch,
+            cut = 12.dp,
+            lipHeight = 5.dp,
+            showSheen = true,
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(62.dp)
+                .testTag("launch_arena_button")
+        ) {
+            Icon(
+                imageVector = Icons.Filled.PlayArrow,
+                contentDescription = null,
+                modifier = Modifier.size(30.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "PLAY",
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    fontSize = 22.sp,
+                    letterSpacing = 3.sp
+                ),
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Text(
+            text = "${settings.gameMode.title.uppercase()} • ${settings.difficulty.title.uppercase()} • ${gridW}×${gridH} • ${breakdown.formatTotal()}",
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun HomeBottomDock(
+    onOpenWorkshop: () -> Unit,
+    onOpenRecords: () -> Unit,
+    onOpenCustomize: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        HomeDockButton(
+            icon = Icons.Filled.Palette,
+            label = "WORKSHOP",
+            accent = MaterialTheme.colorScheme.primary,
+            testTag = "nav_tab_workshop",
+            onClick = onOpenWorkshop,
+            modifier = Modifier.weight(1f)
+        )
+        HomeDockButton(
+            icon = Icons.Filled.EmojiEvents,
+            label = "RECORDS",
+            accent = MaterialTheme.colorScheme.tertiary,
+            testTag = "nav_tab_records",
+            onClick = onOpenRecords,
+            modifier = Modifier.weight(1f)
+        )
+        HomeDockButton(
+            icon = Icons.Filled.Tune,
+            label = "RULES",
+            accent = MaterialTheme.colorScheme.secondary,
+            testTag = "home_dock_customize_button",
+            onClick = onOpenCustomize,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun HomeDockButton(
+    icon: ImageVector,
+    label: String,
+    accent: Color,
+    testTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    ArcadeOutlineButton(
+        onClick = onClick,
+        cut = 9.dp,
+        accentColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
+        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f),
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+        modifier = modifier
+            .height(50.dp)
+            .testTag(testTag)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = accent,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp
+            ),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -490,23 +891,25 @@ private fun CustomizeDifficultyDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
+        ArcadePanel(
+            cut = 16.dp,
+            containerColor = MaterialTheme.colorScheme.surface,
+            borderColor = ratingColor.copy(alpha = 0.65f),
+            borderWidth = 1.5.dp,
+            showCornerTicks = true,
+            tickColor = ratingColor,
             modifier = Modifier
                 .fillMaxWidth(0.94f)
                 .widthIn(max = 520.dp)
                 .heightIn(max = 680.dp)
-                .border(1.5.dp, ratingColor.copy(alpha = 0.6f), RoundedCornerShape(24.dp))
-                .testTag("customize_difficulty_dialog"),
-            color = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(24.dp),
-            tonalElevation = 0.dp
+                .testTag("customize_difficulty_dialog")
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                // Pinned Header with Live Multiplier & Difficulty Meter
+                // Pinned Header
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))
                         .padding(horizontal = 18.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -517,27 +920,23 @@ private fun CustomizeDifficultyDialog(
                     ) {
                         Column {
                             Text(
-                                text = "Customize Run",
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                fontWeight = FontWeight.Bold
+                                text = "CUSTOMIZE RUN",
+                                style = MaterialTheme.typography.headlineSmall.copy(letterSpacing = 1.4.sp),
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Every rule below scales your score fairly",
+                                text = "Every rule scales your score fairly",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        IconButton(
+                        ArcadeIconButton(
+                            icon = Icons.Filled.Close,
+                            contentDescription = "Close",
                             onClick = onDismiss,
+                            size = 40.dp,
                             modifier = Modifier.testTag("customize_close_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = "Close",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        )
                     }
 
                     Row(
@@ -549,18 +948,7 @@ private fun CustomizeDifficultyDialog(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Surface(
-                                color = ratingColor.copy(alpha = 0.18f),
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Text(
-                                    text = breakdown.rating.title.uppercase(),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = ratingColor,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
-                            }
+                            ArcadeBadge(text = breakdown.rating.title.uppercase(), color = ratingColor)
                             Text(
                                 text = "DIFFICULTY",
                                 style = MaterialTheme.typography.labelSmall,
@@ -576,20 +964,17 @@ private fun CustomizeDifficultyDialog(
                         )
                     }
 
-                    LinearProgressIndicator(
-                        progress = { breakdown.normalizedDifficulty },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(7.dp)
-                            .clip(RoundedCornerShape(4.dp)),
+                    ArcadeMeterBar(
+                        progress = breakdown.normalizedDifficulty,
                         color = ratingColor,
-                        trackColor = MaterialTheme.colorScheme.surface
+                        segments = 18,
+                        height = 7.dp
                     )
                 }
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
 
-                // Scrollable Difficulty Options
+                // Scrollable Difficulty Controls
                 Column(
                     modifier = Modifier
                         .weight(1f, fill = false)
@@ -598,7 +983,7 @@ private fun CustomizeDifficultyDialog(
                         .padding(horizontal = 18.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    // Live factor breakdown chips kept in the scroll body so short landscape dialogs stay spacious
+                    // Breakdown chips kept inside scroll body for short landscape screens
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -611,40 +996,27 @@ private fun CustomizeDifficultyDialog(
                                 isBoost -> MaterialTheme.colorScheme.primary
                                 else -> MaterialTheme.colorScheme.secondary
                             }
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                shape = RoundedCornerShape(6.dp)
-                            ) {
-                                Text(
-                                    text = "${factor.label}: ${ScoreMultiplierBreakdown.formatMultiplier(factor.multiplier)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = chipColor,
-                                    fontWeight = if (isNeutral) FontWeight.Normal else FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
+                            ArcadeBadge(
+                                text = "${factor.label}: ${ScoreMultiplierBreakdown.formatMultiplier(factor.multiplier)}",
+                                color = chipColor,
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                                borderColor = chipColor.copy(alpha = 0.35f),
+                                cut = 4.dp
+                            )
                         }
                     }
 
                     // 1. Arena Mode & Labyrinth Layout
-                    CustomizeSection(
-                        icon = Icons.Filled.Bolt,
-                        title = "Arena Mode"
-                    ) {
+                    CustomizeSection(icon = Icons.Filled.Bolt, title = "Arena Mode") {
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             GameMode.entries.forEach { mode ->
-                                FilterChip(
+                                ArcadeChip(
+                                    label = "${mode.title} (${ScoreMultiplierBreakdown.formatMultiplier(mode.scoreMultiplier)})",
                                     selected = settings.gameMode == mode,
                                     onClick = { onSelectMode(mode) },
-                                    label = {
-                                        Text(
-                                            text = "${mode.title} (${ScoreMultiplierBreakdown.formatMultiplier(mode.scoreMultiplier)})",
-                                            style = MaterialTheme.typography.labelSmall
-                                        )
-                                    },
                                     modifier = Modifier.testTag("customize_mode_${mode.name.lowercase()}")
                                 )
                             }
@@ -655,8 +1027,8 @@ private fun CustomizeDifficultyDialog(
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Text(
-                                    text = "Labyrinth Sector Map",
-                                    style = MaterialTheme.typography.labelMedium,
+                                    text = "LABYRINTH SECTOR MAP",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.secondary
                                 )
                                 FlowRow(
@@ -664,15 +1036,11 @@ private fun CustomizeDifficultyDialog(
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     LabyrinthLayout.entries.forEach { layout ->
-                                        FilterChip(
+                                        ArcadeChip(
+                                            label = "${layout.title} (${ScoreMultiplierBreakdown.formatMultiplier(layout.scoreMultiplier)})",
                                             selected = settings.labyrinthLayout == layout,
+                                            accentColor = MaterialTheme.colorScheme.secondary,
                                             onClick = { onSelectLabyrinthLayout(layout) },
-                                            label = {
-                                                Text(
-                                                    text = "${layout.title} (${ScoreMultiplierBreakdown.formatMultiplier(layout.scoreMultiplier)})",
-                                                    style = MaterialTheme.typography.labelSmall
-                                                )
-                                            },
                                             modifier = Modifier.testTag("layout_chip_${layout.name.lowercase()}")
                                         )
                                     }
@@ -681,30 +1049,23 @@ private fun CustomizeDifficultyDialog(
                         }
                     }
 
-                    // 2. Speed Tier & Dynamic Speed Scaling
-                    CustomizeSection(
-                        icon = Icons.Filled.Speed,
-                        title = "Speed & Acceleration"
-                    ) {
+                    // 2. Speed & Acceleration
+                    CustomizeSection(icon = Icons.Filled.Speed, title = "Speed & Acceleration") {
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Difficulty.entries.forEach { diff ->
-                                FilterChip(
+                                ArcadeChip(
+                                    label = "${diff.title} (${ScoreMultiplierBreakdown.formatMultiplier(diff.scoreMultiplier)})",
                                     selected = settings.difficulty == diff,
+                                    accentColor = MaterialTheme.colorScheme.secondary,
                                     onClick = { onSelectDifficulty(diff) },
-                                    label = {
-                                        Text(
-                                            text = "${diff.title} (${ScoreMultiplierBreakdown.formatMultiplier(diff.scoreMultiplier)})",
-                                            style = MaterialTheme.typography.labelSmall
-                                        )
-                                    },
                                     modifier = Modifier.testTag("customize_speed_${diff.name.lowercase()}")
                                 )
                             }
                         }
-                        CustomizeToggleRow(
+                        ArcadeToggleRow(
                             title = "Dynamic Speed Scaling",
                             subtitle = if (settings.dynamicSpeedScaling) {
                                 "Accelerates as serpent grows (1.00× baseline)"
@@ -717,7 +1078,7 @@ private fun CustomizeDifficultyDialog(
                         )
                     }
 
-                    // 3. Play Area (Grid Density + Full-Area Grid)
+                    // 3. Play Area
                     CustomizeSection(
                         icon = Icons.Filled.GridOn,
                         title = "Play Area (${gridWidth}×${gridHeight} → ${ScoreMultiplierBreakdown.formatMultiplier(areaMult)})"
@@ -734,28 +1095,26 @@ private fun CustomizeDifficultyDialog(
                             BoardSize.entries.forEach { size ->
                                 val selected = settings.boardSize == size
                                 val sizeMult = ScoreMultiplierCalculator.computeAreaMultiplier(size.columns, size.rows)
-                                Surface(
+                                val tileShape = rememberChamferShape(8.dp)
+                                Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .clip(tileShape)
+                                        .background(
+                                            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
+                                            else MaterialTheme.colorScheme.surfaceVariant
+                                        )
                                         .border(
                                             width = if (selected) 2.dp else 1.dp,
-                                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                                            shape = RoundedCornerShape(12.dp)
+                                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
+                                            shape = tileShape
                                         )
                                         .clickable { onSelectBoardSize(size) }
+                                        .padding(horizontal = 8.dp, vertical = 10.dp)
                                         .testTag("board_size_${size.name.lowercase()}"),
-                                    color = if (selected) {
-                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceVariant
-                                    },
-                                    shape = RoundedCornerShape(12.dp)
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Column(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text(
                                             text = "${size.columns}×${size.rows}",
                                             style = MaterialTheme.typography.titleSmall,
@@ -763,22 +1122,21 @@ private fun CustomizeDifficultyDialog(
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
-                                            text = size.title,
-                                            style = MaterialTheme.typography.labelSmall,
+                                            text = size.title.uppercase(),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1
                                         )
                                         Text(
                                             text = ScoreMultiplierBreakdown.formatMultiplier(sizeMult),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.secondary,
-                                            fontWeight = FontWeight.Bold
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.secondary
                                         )
                                     }
                                 }
                             }
                         }
-                        CustomizeToggleRow(
+                        ArcadeToggleRow(
                             title = "Full-Area Play Grid",
                             subtitle = "Expands grid to fill your screen; scored by true cell count (${gridWidth}×${gridHeight})",
                             checked = settings.fullAreaGrid,
@@ -788,10 +1146,7 @@ private fun CustomizeDifficultyDialog(
                     }
 
                     // 4. Poison Skull Hazards
-                    CustomizeSection(
-                        icon = Icons.Filled.Warning,
-                        title = "Poison Skull Hazards (☠)"
-                    ) {
+                    CustomizeSection(icon = Icons.Filled.Warning, title = "Poison Skull Hazards (☠)") {
                         Text(
                             text = "Fatal relocating skulls spawned safely away from the head. Never pulled by magnets.",
                             style = MaterialTheme.typography.bodySmall,
@@ -802,27 +1157,12 @@ private fun CustomizeDifficultyDialog(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             PoisonMode.entries.forEach { mode ->
-                                FilterChip(
+                                val isOff = mode == PoisonMode.OFF
+                                ArcadeChip(
+                                    label = "${mode.shortLabel} (${ScoreMultiplierBreakdown.formatMultiplier(mode.scoreMultiplier)})",
                                     selected = settings.poisonMode == mode,
+                                    accentColor = if (isOff) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error,
                                     onClick = { onSetPoisonMode(mode) },
-                                    label = {
-                                        Text(
-                                            text = "${mode.shortLabel} (${ScoreMultiplierBreakdown.formatMultiplier(mode.scoreMultiplier)})",
-                                            style = MaterialTheme.typography.labelSmall
-                                        )
-                                    },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = if (mode == PoisonMode.OFF) {
-                                            MaterialTheme.colorScheme.secondaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.errorContainer
-                                        },
-                                        selectedLabelColor = if (mode == PoisonMode.OFF) {
-                                            MaterialTheme.colorScheme.onSecondaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onErrorContainer
-                                        }
-                                    ),
                                     modifier = Modifier.testTag("poison_mode_${mode.name.lowercase()}")
                                 )
                             }
@@ -830,14 +1170,11 @@ private fun CustomizeDifficultyDialog(
                     }
 
                     // 5. Food & Power-Ups
-                    CustomizeSection(
-                        icon = Icons.Filled.LocalFlorist,
-                        title = "Food & Power-Ups"
-                    ) {
+                    CustomizeSection(icon = Icons.Filled.LocalFlorist, title = "Food & Power-Ups") {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
-                                text = "Power-Up Availability",
-                                style = MaterialTheme.typography.labelMedium,
+                                text = "POWER-UP AVAILABILITY",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             FlowRow(
@@ -845,15 +1182,10 @@ private fun CustomizeDifficultyDialog(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 PowerUpsMode.entries.forEach { mode ->
-                                    FilterChip(
+                                    ArcadeChip(
+                                        label = "${mode.shortLabel} (${ScoreMultiplierBreakdown.formatMultiplier(mode.scoreMultiplier)})",
                                         selected = settings.powerUpsMode == mode,
                                         onClick = { onSetPowerUpsMode(mode) },
-                                        label = {
-                                            Text(
-                                                text = "${mode.shortLabel} (${ScoreMultiplierBreakdown.formatMultiplier(mode.scoreMultiplier)})",
-                                                style = MaterialTheme.typography.labelSmall
-                                            )
-                                        },
                                         modifier = Modifier.testTag("powerups_mode_${mode.name.lowercase()}")
                                     )
                                 }
@@ -867,8 +1199,8 @@ private fun CustomizeDifficultyDialog(
 
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
-                                text = "Simultaneous Cyber Apples",
-                                style = MaterialTheme.typography.labelMedium,
+                                text = "SIMULTANEOUS CYBER APPLES",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             FlowRow(
@@ -876,15 +1208,10 @@ private fun CustomizeDifficultyDialog(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 FoodCountMode.entries.forEach { mode ->
-                                    FilterChip(
+                                    ArcadeChip(
+                                        label = "${mode.title} (${ScoreMultiplierBreakdown.formatMultiplier(mode.scoreMultiplier)})",
                                         selected = settings.foodCountMode == mode,
                                         onClick = { onSetFoodCountMode(mode) },
-                                        label = {
-                                            Text(
-                                                text = "${mode.title} (${ScoreMultiplierBreakdown.formatMultiplier(mode.scoreMultiplier)})",
-                                                style = MaterialTheme.typography.labelSmall
-                                            )
-                                        },
                                         modifier = Modifier.testTag("food_count_${mode.name.lowercase()}")
                                     )
                                 }
@@ -893,7 +1220,7 @@ private fun CustomizeDifficultyDialog(
                     }
 
                     Text(
-                        text = "Visuals & feel (grid lines, smooth interpolation, controls, audio, themes) never affect your multiplier and stay in Settings / Workshop.",
+                        text = "Visuals & feel (grid lines, interpolation, reduced motion, controls, audio, themes) never affect your multiplier.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -905,23 +1232,33 @@ private fun CustomizeDifficultyDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TextButton(
+                    ArcadeOutlineButton(
                         onClick = onResetDefaults,
+                        cut = 8.dp,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                         modifier = Modifier.testTag("customize_reset_button")
                     ) {
-                        Text("Reset 1.00×")
+                        Text(
+                            text = "RESET 1.00×",
+                            style = MaterialTheme.typography.labelMedium
+                        )
                     }
-                    Button(
+                    ArcadeButton(
                         onClick = onDismiss,
-                        shape = RoundedCornerShape(12.dp),
+                        cut = 8.dp,
+                        lipHeight = 3.dp,
+                        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp),
                         modifier = Modifier.testTag("customize_done_button")
                     ) {
-                        Text("Done", fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "DONE",
+                            style = MaterialTheme.typography.labelLarge
+                        )
                     }
                 }
             }
@@ -936,160 +1273,17 @@ private fun CustomizeSection(
     content: @Composable () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp)
-            )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.Bold
-            )
-        }
+        ArcadeSectionHeader(
+            title = title,
+            icon = icon,
+            accentColor = MaterialTheme.colorScheme.primary
+        )
         content()
     }
 }
 
 @Composable
-private fun CustomizeToggleRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    testTag: String,
-    onCheckedChange: (Boolean) -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.Medium
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            modifier = Modifier.testTag(testTag)
-        )
-    }
-}
-
-@Composable
-internal fun calibratedRatingColor(raw: Color): Color {
-    val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
-    return if (isLight) lerp(raw, Color(0xFF14161A), 0.36f) else raw
-}
-
-@Composable
-private fun HeroBannerCard(
-    onOpenManual: () -> Unit
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(164.dp),
-        shape = RoundedCornerShape(22.dp)
-    ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            Image(
-                painter = painterResource(id = R.drawable.img_viper_hero_banner),
-                contentDescription = "Serpentis Arena Banner",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color(0x44070B19),
-                                Color(0xDD070B19)
-                            )
-                        )
-                    )
-            )
-            val bannerPrimary = lerp(MaterialTheme.colorScheme.primary, Color.White, 0.35f)
-            val bannerSecondary = lerp(MaterialTheme.colorScheme.secondary, Color.White, 0.42f)
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
-            ) {
-                Surface(
-                    color = Color(0x88121418),
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.border(
-                        1.dp,
-                        bannerPrimary.copy(alpha = 0.7f),
-                        RoundedCornerShape(8.dp)
-                    )
-                ) {
-                    Text(
-                        text = "ARCADE EDITION",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = bannerPrimary,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
-
-                IconButton(
-                    onClick = onOpenManual,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(Color(0x99121418))
-                        .testTag("open_manual_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.HelpOutline,
-                        contentDescription = stringResource(R.string.how_to_play),
-                        tint = bannerPrimary
-                    )
-                }
-            }
-
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(16.dp)
-            ) {
-                Text(
-                    text = "SERPENTIS",
-                    style = MaterialTheme.typography.displaySmall,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = stringResource(R.string.hero_subtitle),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = bannerSecondary
-                )
-            }
-        }
-    }
-}
+internal fun calibratedRatingColor(raw: Color): Color = calibrateOnSurface(raw)
 
 @Composable
 private fun SavedRunCard(
@@ -1097,12 +1291,9 @@ private fun SavedRunCard(
     currentSettings: GameSettings,
     previewGridDimensions: Pair<Int, Int>,
     onResume: () -> Unit,
-    onDiscard: () -> Unit
+    onDiscard: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val modeDisplay = runCatching { GameMode.valueOf(savedGame.modeName).title }
-        .getOrDefault(savedGame.modeName)
-    val diffDisplay = runCatching { Difficulty.valueOf(savedGame.difficultyName).title }
-        .getOrDefault(savedGame.difficultyName)
     val modeEnum = runCatching { GameMode.valueOf(savedGame.modeName) }.getOrDefault(GameMode.CLASSIC)
     val diffEnum = runCatching { Difficulty.valueOf(savedGame.difficultyName) }.getOrDefault(Difficulty.ARCADE)
     val layoutEnum = runCatching { LabyrinthLayout.valueOf(savedGame.labyrinthLayoutName) }
@@ -1126,94 +1317,96 @@ private fun SavedRunCard(
         )
     }
 
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(
-                1.5.dp,
-                MaterialTheme.colorScheme.secondary,
-                RoundedCornerShape(18.dp)
-            ),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
-        ),
-        shape = RoundedCornerShape(18.dp)
+    val savedRulesDiffer = remember(savedGame, currentSettings, previewGridDimensions) {
+        modeEnum != currentSettings.gameMode ||
+            (modeEnum == GameMode.LABYRINTH && layoutEnum != currentSettings.labyrinthLayout) ||
+            diffEnum != currentSettings.difficulty ||
+            savedGame.dynamicSpeedScaling != currentSettings.dynamicSpeedScaling ||
+            poisonEnum != currentSettings.poisonMode ||
+            powerUpsEnum != currentSettings.powerUpsMode ||
+            foodCountEnum != currentSettings.foodCountMode ||
+            savedGame.boardWidth != previewGridDimensions.first ||
+            savedGame.boardHeight != previewGridDimensions.second
+    }
+
+    ArcadePanel(
+        cut = 11.dp,
+        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+        borderColor = MaterialTheme.colorScheme.secondary,
+        borderWidth = 1.5.dp,
+        showCornerTicks = true,
+        tickColor = MaterialTheme.colorScheme.secondary,
+        contentPadding = PaddingValues(12.dp),
+        modifier = modifier.fillMaxWidth()
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Filled.Restore,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "PAUSED • ${savedMult.formatTotal()}",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
-                }
-                Text(
-                    text = "$modeDisplay • $diffDisplay • Score ${savedGame.score} • ${savedGame.applesEaten} Apples",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.Medium
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Restore,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.size(16.dp)
                 )
-                val savedRulesDiffer = remember(savedGame, currentSettings, previewGridDimensions) {
-                    modeEnum != currentSettings.gameMode ||
-                        (modeEnum == GameMode.LABYRINTH && layoutEnum != currentSettings.labyrinthLayout) ||
-                        diffEnum != currentSettings.difficulty ||
-                        savedGame.dynamicSpeedScaling != currentSettings.dynamicSpeedScaling ||
-                        poisonEnum != currentSettings.poisonMode ||
-                        powerUpsEnum != currentSettings.powerUpsMode ||
-                        foodCountEnum != currentSettings.foodCountMode ||
-                        savedGame.boardWidth != previewGridDimensions.first ||
-                        savedGame.boardHeight != previewGridDimensions.second
-                }
-                val ruleSummary = buildList {
-                    add("${savedGame.boardWidth}×${savedGame.boardHeight}")
-                    add("Power-Ups: ${powerUpsEnum.shortLabel}")
-                    if (poisonEnum != PoisonMode.OFF) add("☠ ${poisonEnum.shortLabel}")
-                    if (foodCountEnum != FoodCountMode.ONE) add(foodCountEnum.title)
-                }.joinToString(" • ")
                 Text(
-                    text = if (savedRulesDiffer) {
-                        "Locked: $ruleSummary (Launch Arena uses new rules)"
-                    } else {
-                        "Locked: $ruleSummary"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = "PAUSED RUN",
+                    style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.sp),
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                ArcadeBadge(
+                    text = savedMult.formatTotal(),
+                    color = MaterialTheme.colorScheme.secondary
                 )
             }
+            Text(
+                text = "${modeEnum.title} • ${diffEnum.title} • Score ${savedGame.score} • ${savedGame.applesEaten} Apples",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.SemiBold
+            )
+            val ruleSummary = buildList {
+                add("${savedGame.boardWidth}×${savedGame.boardHeight}")
+                add("PU: ${powerUpsEnum.shortLabel}")
+                if (poisonEnum != PoisonMode.OFF) add("☠ ${poisonEnum.shortLabel}")
+                if (foodCountEnum != FoodCountMode.ONE) add(foodCountEnum.title)
+            }.joinToString(" • ")
+            Text(
+                text = if (savedRulesDiffer) {
+                    "Locked: $ruleSummary (PLAY uses new rules)"
+                } else {
+                    "Locked: $ruleSummary"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(
+                ArcadeOutlineButton(
                     onClick = onDiscard,
+                    cut = 7.dp,
+                    accentColor = MaterialTheme.colorScheme.error.copy(alpha = 0.65f),
+                    contentColor = MaterialTheme.colorScheme.error,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                     modifier = Modifier.testTag("discard_saved_run_button")
                 ) {
-                    Text(stringResource(R.string.discard_saved_run))
+                    Text("DISCARD", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                Button(
+                ArcadeButton(
                     onClick = onResume,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.secondary,
-                        contentColor = MaterialTheme.colorScheme.onSecondary
-                    ),
+                    cut = 7.dp,
+                    lipHeight = 3.dp,
+                    containerColor = MaterialTheme.colorScheme.secondary,
+                    contentColor = MaterialTheme.colorScheme.onSecondary,
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
                     modifier = Modifier.testTag("resume_saved_run_button")
                 ) {
-                    Text("RESUME")
+                    Text("RESUME", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
                 }
             }
         }
@@ -1221,114 +1414,73 @@ private fun SavedRunCard(
 }
 
 @Composable
-private fun ModeSelectionCard(
-    mode: GameMode,
-    highScore: Int,
-    selected: Boolean,
-    onClick: () -> Unit
+fun ArcadeConfirmDialog(
+    title: String,
+    message: String,
+    confirmLabel: String,
+    confirmTestTag: String,
+    isDestructive: Boolean = false,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    cancelTestTag: String = "dialog_cancel_button"
 ) {
-    val borderColor = if (selected) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-    }
-    val containerColor = if (selected) {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-    } else {
-        MaterialTheme.colorScheme.surface
-    }
+    val accent = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    val onAccent = if (isDestructive) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary
 
-    Surface(
-        modifier = Modifier
-            .width(152.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .border(if (selected) 2.dp else 1.dp, borderColor, RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-            .testTag("mode_card_${mode.name.lowercase()}"),
-        color = containerColor,
-        shape = RoundedCornerShape(14.dp)
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ArcadePanel(
+            cut = 14.dp,
+            containerColor = MaterialTheme.colorScheme.surface,
+            borderColor = accent.copy(alpha = 0.72f),
+            borderWidth = 1.5.dp,
+            showCornerTicks = true,
+            tickColor = accent,
+            contentPadding = PaddingValues(20.dp),
+            modifier = Modifier
+                .fillMaxWidth(0.88f)
+                .widthIn(max = 380.dp)
         ) {
-            Text(
-                text = mode.title,
-                style = MaterialTheme.typography.titleSmall,
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = mode.subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "BEST: $highScore • ${ScoreMultiplierBreakdown.formatMultiplier(mode.scoreMultiplier)}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.tertiary
-            )
-        }
-    }
-}
-
-@Composable
-private fun CareerTelemetrySection(
-    careerStats: CareerStats
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        TelemetryStatCard(
-            label = "RECORD SCORE",
-            value = "${careerStats.bestScoreOverall}",
-            accent = MaterialTheme.colorScheme.tertiary,
-            modifier = Modifier.weight(1f)
-        )
-        TelemetryStatCard(
-            label = "MAX LENGTH",
-            value = "${careerStats.longestSnakeEver}",
-            accent = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.weight(1f)
-        )
-        TelemetryStatCard(
-            label = "ORBS EATEN",
-            value = "${careerStats.totalApplesEaten}",
-            accent = MaterialTheme.colorScheme.secondary,
-            modifier = Modifier.weight(1f)
-        )
-    }
-}
-
-@Composable
-private fun TelemetryStatCard(
-    label: String,
-    value: String,
-    accent: Color,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier,
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shape = RoundedCornerShape(14.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.headlineMedium,
-                color = accent,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = title.uppercase(),
+                    style = MaterialTheme.typography.headlineSmall.copy(letterSpacing = 1.sp),
+                    color = accent
+                )
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ArcadeOutlineButton(
+                        onClick = onDismiss,
+                        cut = 7.dp,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        modifier = Modifier.testTag(cancelTestTag)
+                    ) {
+                        Text("CANCEL", style = MaterialTheme.typography.labelMedium)
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    ArcadeButton(
+                        onClick = onConfirm,
+                        cut = 7.dp,
+                        lipHeight = 3.dp,
+                        containerColor = accent,
+                        contentColor = onAccent,
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+                        modifier = Modifier.testTag(confirmTestTag)
+                    ) {
+                        Text(confirmLabel.uppercase(), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
+                    }
+                }
+            }
         }
     }
 }
@@ -1337,103 +1489,133 @@ private fun TelemetryStatCard(
 fun TacticalManualDialog(
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Filled.Bolt,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "SERPENTIS TACTICAL MANUAL",
-                    style = MaterialTheme.typography.headlineSmall
-                )
-            }
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = "Your score multiplier combines every gameplay-difficulty choice (mode, labyrinth map, speed tier, speed scaling, actual play area, poison skulls, power-up availability, and simultaneous apples). Visual & comfort settings never affect your score. Rules lock when a run begins so every score is completely fair.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        ArcadePanel(
+            cut = 16.dp,
+            containerColor = MaterialTheme.colorScheme.surface,
+            borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
+            borderWidth = 1.5.dp,
+            showCornerTicks = true,
+            tickColor = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .widthIn(max = 460.dp)
+                .heightIn(max = 620.dp)
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Bolt,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "TACTICAL MANUAL",
+                        style = MaterialTheme.typography.headlineSmall.copy(letterSpacing = 1.4.sp),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
 
-                Text(
-                    text = "Rapidly consume orbs within the combo window to build up to an 8x Chain Combo! Buffered turn inputs prevent accidental 180° self-collisions during tight cornering.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Text(
-                    text = "ARENA ORBS, MAGNET & HAZARDS",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
-
-                FoodType.entries.forEach { food ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clip(CircleShape)
-                                .background(food.color),
-                            contentAlignment = Alignment.Center
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Your score multiplier combines every gameplay-difficulty choice (mode, labyrinth map, speed tier, speed scaling, actual play area, poison skulls, power-up availability, and simultaneous apples). Visual & comfort settings never affect your score. Rules lock when a run begins so every score is completely fair.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "Rapidly consume orbs within the combo window to build up to an 8× Chain Combo! Buffered turn inputs prevent accidental 180° self-collisions during tight cornering.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    ArcadeSectionHeader(
+                        title = "Orbs, Power-Ups & Hazards",
+                        accentColor = MaterialTheme.colorScheme.secondary
+                    )
+                    FoodType.entries.forEach { food ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text(
-                                text = food.symbol,
-                                color = Color.Black,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Column {
-                            val headerLabel = if (food.isHazard) {
-                                "${food.title} (HAZARD — FATAL)"
-                            } else {
-                                "${food.title} (+${food.basePoints} base pts)"
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(food.color),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = food.symbol,
+                                    color = Color.Black,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
-                            Text(
-                                text = headerLabel,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = if (food.isHazard) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-                            )
-                            val desc = when (food) {
-                                FoodType.CYBER_APPLE -> "Primary energy core. Grows serpent by +1 segment."
-                                FoodType.GOLDEN_CORE -> "Timed high-value orb. Grants +50 base pts & +5s in Blitz."
-                                FoodType.MAGNET_CORE -> "Pulls beneficial orbs within a 4-tile radius 1 step closer each tick!"
-                                FoodType.CHRONO_SHARD -> "Slows movement speed by ~31% (45% longer tick interval) for tactical precision."
-                                FoodType.PHASE_GHOST -> "Turns serpent spectral—pass safely through tail, obstacles & hazards!"
-                                FoodType.SCORE_OVERDRIVE -> "Doubles all score gains (2x Overdrive) while active."
-                                FoodType.SHRINK_CAPSULE -> "Trims 3 tail segments to free up crowded arena space."
-                                FoodType.POISON_SKULL -> "Toxic skull hazard! Vanishes & relocates periodically. Instant Game Over on contact; never pulled by magnets."
+                            Column {
+                                val headerLabel = if (food.isHazard) {
+                                    "${food.title} (HAZARD — FATAL)"
+                                } else {
+                                    "${food.title} (+${food.basePoints} base pts)"
+                                }
+                                Text(
+                                    text = headerLabel,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = if (food.isHazard) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                                )
+                                val desc = when (food) {
+                                    FoodType.CYBER_APPLE -> "Primary energy core. Grows serpent by +1 segment."
+                                    FoodType.GOLDEN_CORE -> "Timed high-value orb. Grants +50 base pts & +5s in Blitz."
+                                    FoodType.MAGNET_CORE -> "Pulls beneficial orbs within a 4-tile radius 1 step closer each tick!"
+                                    FoodType.CHRONO_SHARD -> "Slows movement speed by ~31% (45% longer tick interval) for tactical precision."
+                                    FoodType.PHASE_GHOST -> "Turns serpent spectral—pass safely through tail, obstacles & hazards!"
+                                    FoodType.SCORE_OVERDRIVE -> "Doubles all score gains (2× Overdrive) while active."
+                                    FoodType.SHRINK_CAPSULE -> "Trims 3 tail segments to free up crowded arena space."
+                                    FoodType.POISON_SKULL -> "Toxic skull hazard! Vanishes & relocates periodically. Instant Game Over on contact; never pulled by magnets."
+                                }
+                                Text(
+                                    text = desc,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
-                            Text(
-                                text = desc,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                         }
                     }
                 }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = onDismiss,
-                modifier = Modifier.testTag("close_manual_button")
-            ) {
-                Text("GOT IT")
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.CenterEnd
+                ) {
+                    ArcadeButton(
+                        onClick = onDismiss,
+                        cut = 8.dp,
+                        lipHeight = 3.dp,
+                        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp),
+                        modifier = Modifier.testTag("close_manual_button")
+                    ) {
+                        Text("GOT IT", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
             }
         }
-    )
+    }
 }

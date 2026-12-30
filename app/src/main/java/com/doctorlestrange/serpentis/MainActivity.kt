@@ -1,40 +1,25 @@
 package com.doctorlestrange.serpentis
 
+import android.app.Activity
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.PlayCircleFilled
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.outlined.EmojiEvents
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.PlayCircleOutline
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRailItemDefaults
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -43,16 +28,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -62,6 +47,8 @@ import com.doctorlestrange.serpentis.data.AppDatabase
 import com.doctorlestrange.serpentis.data.GameRepository
 import com.doctorlestrange.serpentis.engine.ArcadeFeedbackManager
 import com.doctorlestrange.serpentis.model.Direction
+import com.doctorlestrange.serpentis.model.GameSettings
+import com.doctorlestrange.serpentis.model.GameStatus
 import com.doctorlestrange.serpentis.ui.AppDestination
 import com.doctorlestrange.serpentis.ui.GameViewModel
 import com.doctorlestrange.serpentis.ui.screens.ArenaScreen
@@ -108,52 +95,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private data class NavTabItem(
-    val destination: AppDestination,
-    val labelRes: Int,
-    val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector,
-    val testTag: String
-)
-
-private val NAV_ITEMS = listOf(
-    NavTabItem(
-        destination = AppDestination.HOME,
-        labelRes = R.string.nav_home,
-        selectedIcon = Icons.Filled.Home,
-        unselectedIcon = Icons.Outlined.Home,
-        testTag = "nav_tab_home"
-    ),
-    NavTabItem(
-        destination = AppDestination.ARENA,
-        labelRes = R.string.nav_play,
-        selectedIcon = Icons.Filled.PlayCircleFilled,
-        unselectedIcon = Icons.Outlined.PlayCircleOutline,
-        testTag = "nav_tab_arena"
-    ),
-    NavTabItem(
-        destination = AppDestination.WORKSHOP,
-        labelRes = R.string.nav_customize,
-        selectedIcon = Icons.Filled.Palette,
-        unselectedIcon = Icons.Outlined.Palette,
-        testTag = "nav_tab_workshop"
-    ),
-    NavTabItem(
-        destination = AppDestination.RECORDS,
-        labelRes = R.string.nav_stats,
-        selectedIcon = Icons.Filled.EmojiEvents,
-        unselectedIcon = Icons.Outlined.EmojiEvents,
-        testTag = "nav_tab_records"
-    ),
-    NavTabItem(
-        destination = AppDestination.SETTINGS,
-        labelRes = R.string.nav_settings,
-        selectedIcon = Icons.Filled.Settings,
-        unselectedIcon = Icons.Outlined.Settings,
-        testTag = "nav_tab_settings"
-    )
-)
-
 @Composable
 fun SerpentisApp(
     viewModel: GameViewModel = rememberDefaultGameViewModel()
@@ -187,180 +128,125 @@ fun SerpentisApp(
         accent = settings.appAccent,
         useDynamicColors = settings.useDynamicColors
     ) {
-        BoxWithConstraints(
+        // Full-screen game container with zero persistent Material bottom navigation chrome.
+        Box(
             modifier = Modifier
                 .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
                 .focusRequester(focusRequester)
                 .focusable()
-            .onPreviewKeyEvent { event ->
-                if (event.type == KeyEventType.KeyDown && currentDestination == AppDestination.ARENA) {
-                    when (event.key) {
-                        Key.DirectionUp, Key.W -> {
-                            viewModel.onDirectionInput(Direction.UP)
+                .onPreviewKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyDown) {
+                        if (currentDestination == AppDestination.ARENA) {
+                            when (event.key) {
+                                Key.DirectionUp, Key.W -> {
+                                    viewModel.onDirectionInput(Direction.UP)
+                                    true
+                                }
+                                Key.DirectionDown, Key.S -> {
+                                    viewModel.onDirectionInput(Direction.DOWN)
+                                    true
+                                }
+                                Key.DirectionLeft, Key.A -> {
+                                    viewModel.onDirectionInput(Direction.LEFT)
+                                    true
+                                }
+                                Key.DirectionRight, Key.D -> {
+                                    viewModel.onDirectionInput(Direction.RIGHT)
+                                    true
+                                }
+                                Key.Spacebar, Key.P, Key.Escape -> {
+                                    viewModel.togglePauseResume()
+                                    true
+                                }
+                                else -> false
+                            }
+                        } else if (event.key == Key.Escape && currentDestination != AppDestination.HOME) {
+                            viewModel.navigateTo(AppDestination.HOME)
                             true
+                        } else {
+                            false
                         }
-                        Key.DirectionDown, Key.S -> {
-                            viewModel.onDirectionInput(Direction.DOWN)
-                            true
-                        }
-                        Key.DirectionLeft, Key.A -> {
-                            viewModel.onDirectionInput(Direction.LEFT)
-                            true
-                        }
-                        Key.DirectionRight, Key.D -> {
-                            viewModel.onDirectionInput(Direction.RIGHT)
-                            true
-                        }
-                        Key.Spacebar, Key.P -> {
-                            viewModel.togglePauseResume()
-                            true
-                        }
-                        else -> false
-                    }
-                } else {
-                    false
-                }
-            }
-    ) {
-        val useNavRail = maxWidth >= 600.dp
-
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            contentWindowInsets = WindowInsets.safeDrawing,
-            bottomBar = {
-                if (!useNavRail) {
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 0.dp
-                    ) {
-                        NAV_ITEMS.forEach { item ->
-                            val selected = currentDestination == item.destination
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { viewModel.navigateTo(item.destination) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                                        contentDescription = stringResource(item.labelRes)
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = stringResource(item.labelRes),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.onPrimary,
-                                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                                    indicatorColor = MaterialTheme.colorScheme.primary
-                                ),
-                                modifier = Modifier.testTag(item.testTag)
-                            )
-                        }
+                    } else {
+                        false
                     }
                 }
-            }
-        ) { innerPadding ->
-            Row(
+        ) {
+            AnimatedContent(
+                targetState = currentDestination,
+                transitionSpec = {
+                    if (settings.reducedMotion) {
+                        fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                    } else {
+                        (fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.97f)) togetherWith
+                            fadeOut(tween(120))
+                    }
+                },
+                label = "serpentis_screen_transition",
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
-                if (useNavRail) {
-                    NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surface
-                    ) {
-                        NAV_ITEMS.forEach { item ->
-                            val selected = currentDestination == item.destination
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = { viewModel.navigateTo(item.destination) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                                        contentDescription = stringResource(item.labelRes)
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = stringResource(item.labelRes),
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                },
-                                colors = NavigationRailItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.onPrimary,
-                                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                                    indicatorColor = MaterialTheme.colorScheme.primary
-                                ),
-                                modifier = Modifier.testTag(item.testTag)
-                            )
-                        }
-                    }
-                }
-
-                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-                    when (currentDestination) {
-                        AppDestination.HOME -> HomeScreen(
-                            settings = settings,
-                            previewGridDimensions = previewGridDimensions,
-                            careerStats = careerStats,
-                            savedGame = savedGame,
-                            onSelectMode = viewModel::setGameMode,
-                            onSelectDifficulty = viewModel::setDifficulty,
-                            onSelectLabyrinthLayout = viewModel::setLabyrinthLayout,
-                            onSelectBoardSize = viewModel::setBoardSize,
-                            onSetFullAreaGrid = viewModel::setFullAreaGrid,
-                            onSetDynamicSpeedScaling = viewModel::setDynamicSpeedScaling,
-                            onSetPoisonMode = viewModel::setPoisonMode,
-                            onSetPowerUpsMode = viewModel::setPowerUpsMode,
-                            onSetFoodCountMode = viewModel::setFoodCountMode,
-                            onResetDifficultyDefaults = viewModel::resetDifficultySettings,
-                            onLaunchArena = { viewModel.launchNewRun(autoStart = false) },
-                            onResumeSavedGame = { viewModel.resumeFromSavedEntity() },
-                            onDiscardSavedGame = viewModel::discardSavedGame
-                        )
-                        AppDestination.ARENA -> ArenaRoute(
-                            viewModel = viewModel,
-                            settings = settings
-                        )
-                        AppDestination.WORKSHOP -> WorkshopScreen(
-                            settings = settings,
-                            onSelectAppThemeMode = viewModel::setAppThemeMode,
-                            onSelectAppAccent = viewModel::setAppAccent,
-                            onSetUseDynamicColors = viewModel::setUseDynamicColors,
-                            onSelectSkin = viewModel::setSnakeSkin,
-                            onSelectArenaTheme = viewModel::setArenaTheme,
-                            onBack = { viewModel.navigateTo(AppDestination.HOME) }
-                        )
-                        AppDestination.RECORDS -> RecordsRoute(
-                            viewModel = viewModel,
-                            careerStats = careerStats
-                        )
-                        AppDestination.SETTINGS -> SettingsScreen(
-                            settings = settings,
-                            onSelectAppThemeMode = viewModel::setAppThemeMode,
-                            onSelectAppAccent = viewModel::setAppAccent,
-                            onSetUseDynamicColors = viewModel::setUseDynamicColors,
-                            onSelectControlScheme = viewModel::setControlScheme,
-                            onSetSwipeSensitivity = viewModel::setSwipeSensitivity,
-                            onSetSmoothMovement = viewModel::setSmoothMovement,
-                            onSetShowGridLines = viewModel::setShowGridLines,
-                            onSetSoundEnabled = viewModel::setSoundEnabled,
-                            onSetHapticsEnabled = viewModel::setHapticsEnabled,
-                            onTestFeedback = viewModel::testAudioAndHaptics,
-                            onResetDefaults = viewModel::resetSettingsToDefaults,
-                            onBack = { viewModel.navigateTo(AppDestination.HOME) }
-                        )
-                    }
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+            ) { destination ->
+                when (destination) {
+                    AppDestination.HOME -> HomeScreen(
+                        settings = settings,
+                        previewGridDimensions = previewGridDimensions,
+                        careerStats = careerStats,
+                        savedGame = savedGame,
+                        onSelectMode = viewModel::setGameMode,
+                        onSelectDifficulty = viewModel::setDifficulty,
+                        onSelectLabyrinthLayout = viewModel::setLabyrinthLayout,
+                        onSelectBoardSize = viewModel::setBoardSize,
+                        onSetFullAreaGrid = viewModel::setFullAreaGrid,
+                        onSetDynamicSpeedScaling = viewModel::setDynamicSpeedScaling,
+                        onSetPoisonMode = viewModel::setPoisonMode,
+                        onSetPowerUpsMode = viewModel::setPowerUpsMode,
+                        onSetFoodCountMode = viewModel::setFoodCountMode,
+                        onResetDifficultyDefaults = viewModel::resetDifficultySettings,
+                        onToggleSound = { viewModel.setSoundEnabled(!settings.soundEnabled) },
+                        onOpenWorkshop = { viewModel.navigateTo(AppDestination.WORKSHOP) },
+                        onOpenRecords = { viewModel.navigateTo(AppDestination.RECORDS) },
+                        onOpenSettings = { viewModel.navigateTo(AppDestination.SETTINGS) },
+                        onLaunchArena = { viewModel.launchNewRun(autoStart = false) },
+                        onResumeSavedGame = { viewModel.resumeFromSavedEntity() },
+                        onDiscardSavedGame = viewModel::discardSavedGame
+                    )
+                    AppDestination.ARENA -> ArenaRoute(
+                        viewModel = viewModel,
+                        settings = settings
+                    )
+                    AppDestination.WORKSHOP -> WorkshopScreen(
+                        settings = settings,
+                        onSelectAppThemeMode = viewModel::setAppThemeMode,
+                        onSelectAppAccent = viewModel::setAppAccent,
+                        onSetUseDynamicColors = viewModel::setUseDynamicColors,
+                        onSelectSkin = viewModel::setSnakeSkin,
+                        onSelectArenaTheme = viewModel::setArenaTheme,
+                        onBack = { viewModel.navigateTo(AppDestination.HOME) }
+                    )
+                    AppDestination.RECORDS -> RecordsRoute(
+                        viewModel = viewModel,
+                        careerStats = careerStats,
+                        onBack = { viewModel.navigateTo(AppDestination.HOME) }
+                    )
+                    AppDestination.SETTINGS -> SettingsScreen(
+                        settings = settings,
+                        onSelectAppThemeMode = viewModel::setAppThemeMode,
+                        onSelectAppAccent = viewModel::setAppAccent,
+                        onSetUseDynamicColors = viewModel::setUseDynamicColors,
+                        onSelectControlScheme = viewModel::setControlScheme,
+                        onSetSwipeSensitivity = viewModel::setSwipeSensitivity,
+                        onSetSmoothMovement = viewModel::setSmoothMovement,
+                        onSetShowGridLines = viewModel::setShowGridLines,
+                        onSetReducedMotion = viewModel::setReducedMotion,
+                        onSetSoundEnabled = viewModel::setSoundEnabled,
+                        onSetHapticsEnabled = viewModel::setHapticsEnabled,
+                        onTestFeedback = viewModel::testAudioAndHaptics,
+                        onResetDefaults = viewModel::resetSettingsToDefaults,
+                        onBack = { viewModel.navigateTo(AppDestination.HOME) }
+                    )
                 }
             }
-        }
         }
     }
 }
@@ -368,15 +254,36 @@ fun SerpentisApp(
 @Composable
 private fun ArenaRoute(
     viewModel: GameViewModel,
-    settings: com.doctorlestrange.serpentis.model.GameSettings
+    settings: GameSettings
 ) {
-    // Isolate per-tick gameState & tickClock updates here so root Scaffold/NavigationBar never recompose during gameplay
+    // Isolate per-tick gameState, tickClock, and fxEvents here so root app never recomposes during gameplay
     val gameState by viewModel.gameState.collectAsStateWithLifecycle()
     val tickClock by viewModel.tickClock.collectAsStateWithLifecycle()
+    val fxEvent by viewModel.fxEvents.collectAsStateWithLifecycle()
+
+    // Enter sticky immersive mode strictly during active gameplay so the arena feels truly full-screen
+    val view = LocalView.current
+    val isRunning = gameState.status == GameStatus.RUNNING
+    DisposableEffect(view, isRunning) {
+        val window = (view.context as? Activity)?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+        if (controller != null && isRunning) {
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller?.show(WindowInsetsCompat.Type.systemBars())
+        }
+        onDispose {
+            controller?.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
     ArenaScreen(
         gameState = gameState,
         settings = settings,
         tickClock = tickClock,
+        fxEvent = fxEvent,
         onDirectionInput = viewModel::onDirectionInput,
         onRelativeTurnInput = viewModel::onRelativeTurnInput,
         onStartOrResume = viewModel::startOrResumeGame,
@@ -394,7 +301,8 @@ private fun ArenaRoute(
 @Composable
 private fun RecordsRoute(
     viewModel: GameViewModel,
-    careerStats: com.doctorlestrange.serpentis.data.CareerStats
+    careerStats: com.doctorlestrange.serpentis.data.CareerStats,
+    onBack: () -> Unit
 ) {
     val runsByScore by viewModel.runsByScore.collectAsStateWithLifecycle()
     val filteredRunCount by viewModel.filteredRunCount.collectAsStateWithLifecycle()
@@ -409,7 +317,7 @@ private fun RecordsRoute(
         onSelectModeFilter = viewModel::setRecordsModeFilter,
         onLoadMore = viewModel::loadMoreRecords,
         onClearHistory = viewModel::clearAllHistory,
-        onBack = { viewModel.navigateTo(AppDestination.HOME) }
+        onBack = onBack
     )
 }
 
