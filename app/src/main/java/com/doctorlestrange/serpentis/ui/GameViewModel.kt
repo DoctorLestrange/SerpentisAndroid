@@ -1,6 +1,7 @@
 package com.doctorlestrange.serpentis.ui
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -12,6 +13,7 @@ import com.doctorlestrange.serpentis.data.SavedGameEntity
 import com.doctorlestrange.serpentis.engine.ArcadeFeedbackManager
 import com.doctorlestrange.serpentis.engine.GameEvent
 import com.doctorlestrange.serpentis.engine.SnakeGameEngine
+import com.doctorlestrange.serpentis.ui.components.BoardFxEvent
 import com.doctorlestrange.serpentis.model.AppAccent
 import com.doctorlestrange.serpentis.model.AppThemeMode
 import com.doctorlestrange.serpentis.model.ArenaTheme
@@ -111,6 +113,10 @@ class GameViewModel(
     private val _tickClock = MutableStateFlow(TickClock())
     val tickClock: StateFlow<TickClock> = _tickClock.asStateFlow()
 
+    private val _fxEvents = MutableStateFlow<BoardFxEvent?>(null)
+    val fxEvents: StateFlow<BoardFxEvent?> = _fxEvents.asStateFlow()
+
+    private var fxSequence: Long = 0L
     private var tickSequence: Long = 0L
     private var pendingTurnQueue: List<Direction> = emptyList()
     private var gameLoopJob: Job? = null
@@ -405,6 +411,28 @@ class GameViewModel(
         }
     }
 
+    private fun emitFx(
+        gridX: Float,
+        gridY: Float,
+        color: Color,
+        popupText: String? = null,
+        particleCount: Int = 10,
+        shakeStrength: Float = 0f,
+        flashAlpha: Float = 0f
+    ) {
+        fxSequence++
+        _fxEvents.value = BoardFxEvent(
+            seq = fxSequence,
+            gridX = gridX,
+            gridY = gridY,
+            color = color,
+            popupText = popupText,
+            particleCount = particleCount,
+            shakeStrength = shakeStrength,
+            flashAlpha = flashAlpha
+        )
+    }
+
     fun stepOneTick(tickStartNanos: Long = System.nanoTime()) {
         val current = _gameState.value
         if (current.status != GameStatus.RUNNING) return
@@ -430,22 +458,93 @@ class GameViewModel(
                 is GameEvent.AteFood -> {
                     if (event.foodType == FoodType.CYBER_APPLE) {
                         feedbackManager.onEatApple(event.newCombo, sfx, haptics)
+                        val isMilestone = event.newCombo == 4 || event.newCombo == 8
+                        emitFx(
+                            gridX = event.gridX,
+                            gridY = event.gridY,
+                            color = if (event.newCombo >= 4) Color(0xFFFFC837) else event.foodType.color,
+                            popupText = if (event.newCombo > 1) "+${event.pointsEarned} ×${event.newCombo}" else "+${event.pointsEarned}",
+                            particleCount = if (isMilestone) 14 else 9,
+                            shakeStrength = if (isMilestone) 0.25f else 0f,
+                            flashAlpha = if (isMilestone) 0.16f else 0f
+                        )
                     } else {
                         feedbackManager.onEatGoldenOrPowerUp(sfx, haptics)
+                        val label = when (event.foodType) {
+                            FoodType.GOLDEN_CORE -> "+${event.pointsEarned} ★"
+                            FoodType.MAGNET_CORE -> "MAGNET!"
+                            FoodType.CHRONO_SHARD -> "SLOW-MO!"
+                            FoodType.PHASE_GHOST -> "GHOST!"
+                            FoodType.SCORE_OVERDRIVE -> "2× DRIVE!"
+                            FoodType.SHRINK_CAPSULE -> "TRIM -3!"
+                            else -> "+${event.pointsEarned}"
+                        }
+                        emitFx(
+                            gridX = event.gridX,
+                            gridY = event.gridY,
+                            color = event.foodType.color,
+                            popupText = label,
+                            particleCount = 15,
+                            shakeStrength = 0.35f,
+                            flashAlpha = 0.22f
+                        )
                     }
                 }
                 GameEvent.BonusFoodSpawned -> Unit
-                is GameEvent.PortalWarped -> feedbackManager.onPortalWarp(sfx, haptics)
+                is GameEvent.PortalWarped -> {
+                    feedbackManager.onPortalWarp(sfx, haptics)
+                    emitFx(
+                        gridX = event.gridX,
+                        gridY = event.gridY,
+                        color = Color(event.colorHex),
+                        popupText = "WARP +${event.bonusPoints}",
+                        particleCount = 12,
+                        shakeStrength = 0.32f,
+                        flashAlpha = 0.18f
+                    )
+                }
                 GameEvent.Turned -> Unit
-                GameEvent.BlitzWallPenalty -> feedbackManager.onPortalWarp(sfx, haptics)
+                GameEvent.BlitzWallPenalty -> {
+                    feedbackManager.onPortalWarp(sfx, haptics)
+                    val head = result.state.snake.firstOrNull()
+                    if (head != null) {
+                        emitFx(
+                            gridX = head.x.toFloat(),
+                            gridY = head.y.toFloat(),
+                            color = Color(0xFFFF4D6D),
+                            popupText = "WALL HIT!",
+                            particleCount = 14,
+                            shakeStrength = 0.65f,
+                            flashAlpha = 0.32f
+                        )
+                    }
+                }
                 is GameEvent.GameEnded -> {
                     gameLoopJob?.cancel()
                     pendingTurnQueue = emptyList()
                     resetTickClock(result.state.currentTickIntervalMs)
                     if (event.status == GameStatus.VICTORY) {
                         feedbackManager.onVictory(sfx, haptics)
+                        emitFx(
+                            gridX = event.gridX,
+                            gridY = event.gridY,
+                            color = Color(0xFF00F59B),
+                            popupText = "CLEARED!",
+                            particleCount = 20,
+                            shakeStrength = 0.55f,
+                            flashAlpha = 0.30f
+                        )
                     } else {
                         feedbackManager.onGameOver(sfx, haptics)
+                        emitFx(
+                            gridX = event.gridX,
+                            gridY = event.gridY,
+                            color = Color(0xFFFF2A6D),
+                            popupText = null,
+                            particleCount = 18,
+                            shakeStrength = 0.90f,
+                            flashAlpha = 0.38f
+                        )
                     }
                     val endedGen = activeRunGeneration
                     viewModelScope.launch {
@@ -637,6 +736,10 @@ class GameViewModel(
 
     fun setSwipeSensitivity(value: Float) {
         repository.updateSettings { it.copy(swipeSensitivity = value.coerceIn(0.5f, 1.5f)) }
+    }
+
+    fun setReducedMotion(enabled: Boolean) {
+        repository.updateSettings { it.copy(reducedMotion = enabled) }
     }
 
     fun testAudioAndHaptics() {

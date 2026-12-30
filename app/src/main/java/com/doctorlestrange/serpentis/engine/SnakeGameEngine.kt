@@ -22,12 +22,28 @@ import kotlin.math.roundToInt
 import kotlin.random.Random
 
 sealed interface GameEvent {
-    data class AteFood(val foodType: FoodType, val pointsEarned: Int, val newCombo: Int) : GameEvent
+    data class AteFood(
+        val foodType: FoodType,
+        val pointsEarned: Int,
+        val newCombo: Int,
+        val gridX: Float = 0f,
+        val gridY: Float = 0f
+    ) : GameEvent
     data object BonusFoodSpawned : GameEvent
-    data class PortalWarped(val bonusPoints: Int) : GameEvent
+    data class PortalWarped(
+        val bonusPoints: Int,
+        val gridX: Float = 0f,
+        val gridY: Float = 0f,
+        val colorHex: Long = 0xFF00E5FFL
+    ) : GameEvent
     data object Turned : GameEvent
     data object BlitzWallPenalty : GameEvent
-    data class GameEnded(val status: GameStatus, val reason: DeathReason) : GameEvent
+    data class GameEnded(
+        val status: GameStatus,
+        val reason: DeathReason,
+        val gridX: Float = 0f,
+        val gridY: Float = 0f
+    ) : GameEvent
 }
 
 data class EngineStepResult(
@@ -413,13 +429,14 @@ class SnakeGameEngine(
                     status = GameStatus.GAME_OVER,
                     deathReason = DeathReason.WALL_COLLISION
                 )
-                events.add(GameEvent.GameEnded(GameStatus.GAME_OVER, DeathReason.WALL_COLLISION))
+                events.add(GameEvent.GameEnded(GameStatus.GAME_OVER, DeathReason.WALL_COLLISION, currentHead.x.toFloat(), currentHead.y.toFloat()))
                 return EngineStepResult(ended, events)
             }
         }
 
         var portalsUsedCount = state.portalsUsed
         var portalBonusPoints = 0
+        var portalColorHex = 0xFF00E5FFL
         var portalWarpBurst: ParticleBurst? = null
         var newBursts: ArrayList<ParticleBurst>? = null
         if (state.recentBursts.isNotEmpty()) {
@@ -442,6 +459,7 @@ class SnakeGameEngine(
                 portalsUsedCount++
                 val overdriveMult = if (state.isOverdriveActive) 2.0f else 1.0f
                 portalBonusPoints = (15f * state.scoreMultiplier * overdriveMult).roundToInt().coerceAtLeast(5)
+                portalColorHex = portal.colorHex
                 portalWarpBurst = ParticleBurst(
                     id = nextEntityId++,
                     gridX = matchedExit.x.toFloat(),
@@ -462,7 +480,7 @@ class SnakeGameEngine(
                 status = GameStatus.GAME_OVER,
                 deathReason = DeathReason.OBSTACLE_COLLISION
             )
-            events.add(GameEvent.GameEnded(GameStatus.GAME_OVER, DeathReason.OBSTACLE_COLLISION))
+            events.add(GameEvent.GameEnded(GameStatus.GAME_OVER, DeathReason.OBSTACLE_COLLISION, candidateHead.x.toFloat(), candidateHead.y.toFloat()))
             return EngineStepResult(ended, events)
         }
 
@@ -480,7 +498,7 @@ class SnakeGameEngine(
                 status = GameStatus.GAME_OVER,
                 deathReason = DeathReason.POISON_CONSUMED
             )
-            events.add(GameEvent.GameEnded(GameStatus.GAME_OVER, DeathReason.POISON_CONSUMED))
+            events.add(GameEvent.GameEnded(GameStatus.GAME_OVER, DeathReason.POISON_CONSUMED, candidateHead.x.toFloat(), candidateHead.y.toFloat()))
             return EngineStepResult(ended, events)
         }
 
@@ -536,7 +554,7 @@ class SnakeGameEngine(
                         status = GameStatus.GAME_OVER,
                         deathReason = DeathReason.SELF_COLLISION
                     )
-                    events.add(GameEvent.GameEnded(GameStatus.GAME_OVER, DeathReason.SELF_COLLISION))
+                    events.add(GameEvent.GameEnded(GameStatus.GAME_OVER, DeathReason.SELF_COLLISION, candidateHead.x.toFloat(), candidateHead.y.toFloat()))
                     return EngineStepResult(ended, events)
                 }
             }
@@ -544,7 +562,7 @@ class SnakeGameEngine(
 
         // Only emit portal warp event & burst after verifying the exit does not cause a fatal collision
         if (portalWarpBurst != null) {
-            events.add(GameEvent.PortalWarped(portalBonusPoints))
+            events.add(GameEvent.PortalWarped(portalBonusPoints, portalWarpBurst.gridX, portalWarpBurst.gridY, portalColorHex))
             if (newBursts == null) newBursts = ArrayList(4)
             newBursts.add(portalWarpBurst)
         }
@@ -722,7 +740,7 @@ class SnakeGameEngine(
                     createdAtTick = nextTick
                 )
             )
-            events.add(GameEvent.AteFood(eatenFood.type, earnedPoints, currentCombo))
+            events.add(GameEvent.AteFood(eatenFood.type, earnedPoints, currentCombo, candidateHead.x.toFloat(), candidateHead.y.toFloat()))
         }
 
         val updatedHighScore = max(state.highScoreForMode, newScore)
@@ -776,7 +794,7 @@ class SnakeGameEngine(
                 highScoreForMode = max(intermediateState.highScoreForMode, victoryScore),
                 isNewHighScore = true
             )
-            events.add(GameEvent.GameEnded(GameStatus.VICTORY, DeathReason.BOARD_CLEARED))
+            events.add(GameEvent.GameEnded(GameStatus.VICTORY, DeathReason.BOARD_CLEARED, candidateHead.x.toFloat(), candidateHead.y.toFloat()))
             return EngineStepResult(victoryState, events)
         }
 
