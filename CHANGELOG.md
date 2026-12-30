@@ -4,6 +4,38 @@ All notable changes to **Serpentis** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-30
+
+Major game-first visual overhaul transforming **Serpentis** from a Material 3 dashboard shell into a dedicated **Sleek Tactical Arcade** game experience while preserving native-Hz performance, AMOLED pure black fidelity, and locked scoring rules.
+
+### Added
+- **Tactical Arcade Design System (`ArcadeChrome.kt`)**: Introduced chamfered tactical-arcade primitives (`chamferShape` / `rememberChamferShape`, `ArcadePanel`, 3D-lip `ArcadeButton`, `ArcadeOutlineButton`, `ArcadeIconButton`, `ArcadeBadge`, `ArcadeChip`, segmented `ArcadeMeterBar`, `ArcadeSegmentedSelector`, `ArcadeHeaderBar`, `ArcadeSectionHeader`, `ArcadeToggleRow`, `SerpentisEmblem`, and `calibrateOnSurface`) across every screen and dialog.
+- **Living Home Title Hub (`HomeDemoCanvas.kt`, `ModePosterCard.kt`)**:
+  - Added an autonomous ambient demo serpent (`HomeDemoCanvas`) slithering behind the Title Hub using the equipped `SnakeSkin` and `ArenaTheme` (pure `#000000` outer background on AMOLED, lifecycle-gated to `RESUMED`, paused under Reduced Motion).
+  - Added a top utility strip with a tappable career Rank pill (`ROOKIE` → `VECTOR` → `STRIKER` → `VIPER` → `APEX` → `GRANDMASTER`) plus quick **Sound Mute**, **Manual**, and **Settings** buttons.
+  - Added miniature `Canvas` mode poster cards illustrating each mode (*Classic* walls, *Zen* wrap rails, *Labyrinth* pillars, *Portal Flux* wormholes, *Time Blitz* radial clock) with multiplier badges and best scores.
+  - Added a responsive 2-column arcade cabinet layout for tablets and landscape widths (`>= 680.dp`).
+- **Zero-Alloc Gameplay Juice FX (`BoardFxState.kt`)**:
+  - Added fixed-capacity particle ring buffers (`64` particles) and floating score/status popups (`10` slots with bounded `TextLayoutResult` cache) triggered via `GameViewModel.fxEvents` without mutating `GameState` or Room saves.
+  - Added food spawn pop-in scaling, damped micro screen-shake, and subtle border edge flashes on pickups, combos, portal warps, and impacts.
+- **Reduced Motion / Disable Shake Setting**: Added and persisted `GameSettings.reducedMotion` (Settings toggle) to disable screen-shake, transitions, score roll-up, and ambient demo motion without affecting score multipliers or `GameState.matchesSettings()`.
+- **Expanded Verification Tests**: Added unit tests for `computeArcadeRank` tiers, `reducedMotion` scoring/mismatch exclusion, and `BoardFxState` reduced-motion/deduplication/expiry, plus Robolectric tests verifying the live demo hub, full-screen `ARENA` with no bottom bar, and sub-screen back navigation.
+
+### Changed
+- **Full-Screen Game Navigation Shell (`MainActivity.kt`)**: Removed the persistent `NavigationBar` and `NavigationRail` everywhere, added `AnimatedContent` screen transitions (`0ms` under Reduced Motion), enabled transient sticky immersive system-bar hiding during `GameStatus.RUNNING` in `ARENA`, and added `Escape` hardware-key pause/back handling.
+- **Sculpted Arena Canvas (`SnakeBoardCanvas.kt`)**: Added static micro-checkerboard, 5-cell tactical crosshair dots, recessed radial vignette (skipped on AMOLED & Retro LCD), beveled obstacles with rivets, armored double-line containment borders with corner brackets, animated hyperspace energy wrap rails, counter-rotating portal arcs, Time Blitz `<= 15s` warning pulse, glossy layered Cyber Apples with leaf spark, rotating Golden Core star glint, poison proximity pulse, low-time countdown color shift, and a sculpted serpent (contact shadow, dorsal scale highlights, tapered tail, brow sheen, pupiled glinting eyes, reactive forked tongue within 3 tiles of food, rotating magnet ring, and ghost shimmer). Gated animation loops on `Lifecycle.State.RESUMED` and auto-stopped after post-game FX finish.
+- **Floating Arena HUD, Overlays & Tactile Controls (`ArenaScreen.kt`, `GameControls.kt`)**:
+  - Replaced the grey HUD card with transparent floating corner counters, a single pop-animated `×combo` badge with integrated `ArcadeMeterBar`, chamfered pause/restart buttons, and a fixed `20.dp` telemetry strip.
+  - Restyled `ReadyLaunchOverlay`, `PausedOverlayCard`, `RunSummaryOverlayCard` (with 480ms score roll-up skipped under Reduced Motion), and `ArcadeConfirmDialog`.
+  - Upgraded D-Pad, center pause, Dual Split thumbs, and Relative Steer paddles to chamfered 3D-lip tactile keycaps firing immediately on `ACTION_DOWN`.
+- **Cohesive Sub-Screens (`WorkshopScreen.kt`, `RecordsScreen.kt`, `SettingsScreen.kt`, `CustomizeDifficultyDialog`)**: Added `ArcadeHeaderBar` back headers across all sub-screens, upgraded the Workshop live preview to the sculpted serpent, added podium `#1` Gold / `#2` Silver / `#3` Bronze / `#4+` leaderboard badges and rank progress in Records (keeping all v0.3.1 performance optimizations intact), and restyled all panels, meters, chips, and dialogs.
+- **Tabular Numerals (`Type.kt`)**: Enabled `fontFeatureSettings = "tnum"` on numeric, display, and label text styles to prevent digit jitter on live counters.
+- **Home Speed Selector**: Replaced scrollable chips with an all-4-visible `ArcadeSegmentedSelector` (`CHILL | ARCADE | HYPER | OVERCLOCKED`) and a compact bottom dock (`WORKSHOP`, `RECORDS`, `RULES`).
+
+### Fixed
+- **`ArcadeButton` Wrap-Content Collapse**: Fixed a layout bug where applying `.matchParentSize()` to both the stationary lip and moving cap `Box` collapsed wrap-content buttons (without `fillMaxWidth()`) to `0px` wide (e.g. confirmation dialog buttons); resolved with `propagateMinConstraints = true`.
+- **Unused String Resources**: Removed 9 obsolete navigation and label strings left unused after replacing the bottom `NavigationBar`.
+
 ## [0.3.1] - 2026-12-28
 
 Bugfix and smoothness release addressing **No Power-Ups** enforcement, tick-loop timing jitter, **Zen Hyperspace** / **Portal** wrap transitions, and **Records** tab-switching performance.
