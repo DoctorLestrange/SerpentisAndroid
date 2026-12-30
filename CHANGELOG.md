@@ -4,6 +4,29 @@ All notable changes to **Serpentis** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] - 2026-12-30
+
+Bugfix and reliability release resolving sequence-dependent `fullAreaGrid` multiplier drift, switching first-launch controls to **Swipe Only**, and addressing findings from a full top-to-bottom code, rendering, persistence, and accessibility audit.
+
+### Changed
+- **Default Control Scheme (`SWIPE_ONLY`)**: Changed the default first-launch control scheme (and Settings reset default) from `DPAD` to **Pure Gesture Arena (`SWIPE_ONLY`)** in both `GameSettings` and `GameRepository`, giving new players the full unobstructed arena immediately.
+- **Deterministic Root Viewport & Stable Arena Layout (`MainActivity.kt`, `ArenaScreen.kt`, `GameViewModel.kt`)**:
+  - Switched root safe-area padding to `WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)` so hiding system bars during `RUNNING` never shifts the HUD or resizes the play area mid-session.
+  - Replaced square-vs-non-square dynamic outer padding with constant Arena padding (`6.dp` H / `4.dp` V; `4.dp` controls V) to remove play-area measurement feedback loops.
+  - Switched `ScoreMultiplierCalculator` internal math to `Double` and `ScoreMultiplierBreakdown.formatMultiplier` to `Locale.ROOT` for exact, locale-invariant formatting (`1.00×` instead of `1,00×`).
+- **Accessibility & Narrow-Screen Polish (`ArcadeChrome.kt`, `HomeScreen.kt`, `ArenaScreen.kt`)**:
+  - Moved `ArcadeIconButton`'s click handler onto its `48.dp` minimum touch-target wrapper, made `ArcadeToggleRow` whole-row toggleable, tightened `ArcadeSegmentedSelector` label sizing (`9.sp`, `0.sp` tracking) so `OVERCLOCKED` fits cleanly on `360dp` screens, updated Pause button `contentDescription` to reflect **Pause Game** / **Resume Game**, and calibrated `TacticalManualDialog` orb symbol text contrast by luminance.
+
+### Fixed
+- **Sequence-Dependent Score Multiplier (`1.07×` / `0.97×` / `0.96×`)**: Fixed `fullAreaGrid` multipliers changing depending on rule-edit order or whether `ARENA` had been visited. `GameViewModel` now tracks root viewport dimensions on launch, caches play-area measurements per `(ControlScheme, isLandscape)`, uses deterministic control-bar height estimates before first Arena visit, refreshes preview dimensions when `ControlScheme` changes, and checks first-time orientation flips against the active run's own aspect ratio.
+- **Duplicate Food / Burst IDs After Resuming Saved Games**: Added `SnakeGameEngine.syncNextEntityId(state)` called from `resumeFromSavedEntity` so newly spawned foods never collide with restored IDs (which could otherwise delete two simultaneous apples in one bite or break spawn pop-in tracking).
+- **Stale FX Leak Across Runs & Restart**: Exposed `runSessionId` and cleared `_fxEvents` on `prepareFreshArena`, `discardCurrentAndExitToHome`, and `resumeFromSavedEntity`; `SnakeBoardCanvas` now resets `BoardFxState` with `clear(skipUpToSeq)` on every run change, ignores stale events while `READY`, keeps FX advancing until finished even under `reducedMotion && !smoothMovement`, and uses a `Long.MIN_VALUE` sentinel for pre-seeded foods.
+- **Hardware Keyboard Pause & Escape Handling**: Ignored directional inputs while `PAUSED` so brushing arrow/WASD keys cannot cause accidental deaths, and aligned `Key.Escape` in `ARENA` with Android `BackHandler` (pauses when `RUNNING`, exits to Home otherwise).
+- **Paused Rule-Change Check, Save Hardening & Visual Polish**: Passed `previewGridDimensions` into `PausedOverlayCard`'s `matchesSettings` check, rejected corrupted saves with duplicate snake coordinates, set `currentTick` on poison death, guarded `ArcadeButton` press depth & `ArcadeMeterBar` progress against non-finite/zero edge cases, invalidated `BoardFxState` text-layout cache on font style changes, inset Arena static borders by half stroke width, rounded Time Blitz low-clock warning corners, and matched active buff aura color on the outgoing edge-wrap head copy.
+
+### Tests
+- Added 5 regression tests (total **`44/44`** passing): `SWIPE_ONLY` default in `GameSettings`, `GameRepository`, and fresh Arena launch; locale-invariant multiplier formatting (`Locale.GERMANY`); end-to-end sequence-independent `fullAreaGrid` Customize multiplier across Arena visits; `syncNextEntityId` multi-apple collision safety and duplicate-coordinate save rejection; and `BoardFxState.clear(skipUpToSeq)` + zero-nano food seeding.
+
 ## [0.4.0] - 2026-12-30
 
 Major game-first visual overhaul transforming **Serpentis** from a Material 3 dashboard shell into a dedicated **Sleek Tactical Arcade** game experience while preserving native-Hz performance, AMOLED pure black fidelity, and locked scoring rules.

@@ -1,7 +1,7 @@
 # Serpentis — Precision Tactical Arcade Snake for Android
 
 ![Author](https://img.shields.io/badge/Author-DoctorLestrange-00E5FF?style=for-the-badge)
-![Release](https://img.shields.io/badge/Release-v0.4.0-00F59B?style=for-the-badge)
+![Release](https://img.shields.io/badge/Release-v0.4.1-00F59B?style=for-the-badge)
 ![Platform](https://img.shields.io/badge/Platform-Android%207.0%2B%20(API%2024%2B)-00C853?style=for-the-badge&logo=android&logoColor=white)
 ![Language](https://img.shields.io/badge/Kotlin-2.0%2B-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)
 ![UI](https://img.shields.io/badge/Jetpack%20Compose-Material%203-00E5FF?style=for-the-badge&logo=jetpackcompose&logoColor=white)
@@ -92,7 +92,7 @@ Every gameplay-difficulty choice multiplies together (via **Arcade → Customize
   - **Tactical D-Pad + Swipe**: Classic 4-way directional cross + Full-Screen Swipe.
   - **Pro Dual-Thumb Split**: Left thumb steers Left/Right, Right thumb steers Up/Down.
   - **2-Button Relative Turn**: Left (`↺ Counter-Clockwise`) and Right (`↻ Clockwise`) relative thumb paddles.
-  - **Pure Gesture Arena**: Hides bottom controls to maximize play area while accepting gestures across the entire play region.
+  - **Pure Gesture Arena** *(Default)*: Hides bottom controls to maximize play area while accepting gestures across the entire play region.
 - **Hardware Keyboard Support**: Full support for `WASD` / `Arrow Keys`, `Space` / `P`, and `Escape` to pause/resume/back on tablets, ChromeOS, and Android emulators.
 
 ---
@@ -174,7 +174,7 @@ Serpentis/
 │   └── screenshot_2.png                         # Live Arena Gameplay preview
 ├── .github/workflows/
 │   ├── android-ci.yml                           # GitHub Actions CI & test verification
-│   └── release.yml                              # Automated versioned APK release (e.g. v0.4.0)
+│   └── release.yml                              # Automated versioned APK release (e.g. v0.4.1)
 ├── CHANGELOG.md
 ├── CONTRIBUTING.md
 ├── LICENSE
@@ -191,8 +191,8 @@ Serpentis/
 - **Gradle 9.3.1**
 
 ### Download Pre-Built APK & Automated Releases (GitHub)
-- **GitHub Releases (`v0.4.0`)**: Open the repository **Releases** page and download the signed `serpentis-v0.4.0.apk` (or `serpentis-v0.4.0.aab` for Google Play).
-- **Publishing a Versioned Release**: Configure repository secrets (`KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`), then go to **Actions → Release Serpentis APK → Run workflow** (or push a version tag like `git tag v0.4.0 && git push origin v0.4.0`). The workflow validates secrets, runs all unit tests, Robolectric UI tests, and Android Lint, builds the R8-minified **signed release** APK & AAB, generates SHA-256 checksums, and publishes the release.
+- **GitHub Releases (`v0.4.1`)**: Open the repository **Releases** page and download the signed `serpentis-v0.4.1.apk` (or `serpentis-v0.4.1.aab` for Google Play).
+- **Publishing a Versioned Release**: Configure repository secrets (`KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`), then go to **Actions → Release Serpentis APK → Run workflow** (or push a version tag like `git tag v0.4.1 && git push origin v0.4.1`). The workflow validates secrets, runs all unit tests, Robolectric UI tests, and Android Lint, builds the R8-minified **signed release** APK & AAB, generates SHA-256 checksums, and publishes the release.
 - **CI Build Artifacts**: Every push and pull request runs **Actions → Serpentis Android CI** and uploads the latest debug APK artifact and lint report.
 
 ### 1. Run Unit & Robolectric UI Tests
