@@ -319,4 +319,48 @@ class DatabaseAndRepositoryTest {
             db.close()
         }
     }
+
+    @Test
+    fun `fresh repository defaults to SWIPE_ONLY and rejects duplicate-coordinate saved snake`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("serpentis_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val repo = GameRepository(db.gameDao(), context)
+            assertEquals(com.doctorlestrange.serpentis.model.ControlScheme.SWIPE_ONLY, repo.settingsFlow.value.controlScheme)
+
+            val badSnakeSave = SavedGameEntity(
+                slotId = 1,
+                modeName = "CLASSIC",
+                difficultyName = "ARCADE",
+                boardWidth = 20,
+                boardHeight = 20,
+                labyrinthLayoutName = "CROSSHAIR_PILLARS",
+                snakeEncoded = "10,10;10,10;9,10",
+                directionName = "RIGHT",
+                obstaclesEncoded = "",
+                portalsEncoded = "",
+                foodsEncoded = "",
+                buffsEncoded = "",
+                score = 10,
+                applesEaten = 1,
+                goldenEaten = 0,
+                powerUpsCollected = 0,
+                portalsUsed = 0,
+                comboCount = 1,
+                maxComboReached = 1,
+                ticksSinceLastEat = 0,
+                currentTick = 1,
+                currentTickIntervalMs = 135L,
+                remainingBlitzMillis = 120_000L,
+                elapsedPlayMillis = 135L,
+                pendingGrowth = 0
+            )
+            assertNull(repo.restoreSavedGame(badSnakeSave, highScoreForMode = 0))
+        } finally {
+            db.close()
+        }
+    }
 }

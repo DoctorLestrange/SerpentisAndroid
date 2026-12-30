@@ -279,4 +279,58 @@ class ExampleRobolectricTest {
                 .assertIsDisplayed()
         }
     }
+
+    @Test
+    fun `fresh launch defaults to swipe-only arena and customize multiplier is sequence-independent`() {
+        withMainActivity {
+            composeTestRule.waitForIdle()
+
+            // Sequence A: customize Classic + Hyper + Flat + Full Area BEFORE visiting Arena
+            composeTestRule.onNodeWithTag("home_customize_button")
+                .performScrollTo()
+                .performClick()
+            composeTestRule.waitForIdle()
+            composeTestRule.onNodeWithTag("customize_speed_hyper").performScrollTo().performClick()
+            composeTestRule.onNodeWithTag("toggle_dynamic_speed").performScrollTo().performClick()
+            composeTestRule.onNodeWithTag("toggle_full_area_grid").performScrollTo().performClick()
+            composeTestRule.waitForIdle()
+            val multNodeA = composeTestRule.onNodeWithTag("customize_total_multiplier").fetchSemanticsNode()
+            val multTextA = multNodeA.config[androidx.compose.ui.semantics.SemanticsProperties.Text]
+                .joinToString("") { it.text }
+            composeTestRule.onNodeWithTag("customize_done_button").performClick()
+            composeTestRule.waitForIdle()
+
+            // Launch Arena and verify SWIPE_ONLY (no D-Pad buttons) on first launch
+            composeTestRule.onNodeWithTag("launch_arena_button").performScrollTo().performClick()
+            composeTestRule.waitForIdle()
+            composeTestRule.onNodeWithTag("dpad_up").assertDoesNotExist()
+            composeTestRule.onNodeWithTag("arena_swipe_region").assertIsDisplayed()
+
+            // Return home via Pause -> Discard
+            composeTestRule.mainClock.autoAdvance = false
+            composeTestRule.onNodeWithTag("arena_ready_start_button")
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeTestRule.onNodeWithTag("hud_pause_button")
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeTestRule.mainClock.autoAdvance = true
+            composeTestRule.waitForIdle()
+            composeTestRule.onNodeWithTag("pause_discard_button").performScrollTo().performClick()
+            composeTestRule.waitForIdle()
+            composeTestRule.onNodeWithTag("confirm_discard_run_button").performClick()
+            composeTestRule.waitForIdle()
+
+            // Sequence B: reset, apply same rules in reverse order, verify EXACT same multiplier
+            composeTestRule.onNodeWithTag("home_customize_button").performScrollTo().performClick()
+            composeTestRule.waitForIdle()
+            composeTestRule.onNodeWithTag("customize_reset_button").performClick()
+            composeTestRule.onNodeWithTag("toggle_full_area_grid").performScrollTo().performClick()
+            composeTestRule.onNodeWithTag("toggle_dynamic_speed").performScrollTo().performClick()
+            composeTestRule.onNodeWithTag("customize_speed_hyper").performScrollTo().performClick()
+            composeTestRule.waitForIdle()
+            val multNodeB = composeTestRule.onNodeWithTag("customize_total_multiplier").fetchSemanticsNode()
+            val multTextB = multNodeB.config[androidx.compose.ui.semantics.SemanticsProperties.Text]
+                .joinToString("") { it.text }
+            assertEquals(multTextA, multTextB)
+        }
+    }
 }

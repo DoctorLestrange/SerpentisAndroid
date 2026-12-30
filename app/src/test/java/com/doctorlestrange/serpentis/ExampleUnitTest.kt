@@ -848,4 +848,62 @@ class ExampleUnitTest {
         repeat(40) { fx.step(0.03f) }
         assertFalse(fx.hasActiveFx())
     }
+
+    @Test
+    fun `default control scheme is SWIPE_ONLY and multiplier formatting is locale-invariant`() {
+        assertEquals(ControlScheme.SWIPE_ONLY, GameSettings().controlScheme)
+        val prevLocale = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.GERMANY)
+            val breakdown = ScoreMultiplierCalculator.calculate(GameSettings())
+            assertEquals("1.00×", breakdown.formatTotal())
+        } finally {
+            java.util.Locale.setDefault(prevLocale)
+        }
+    }
+
+    @Test
+    fun `syncNextEntityId prevents duplicate food ids after resuming multi-apple saved game`() {
+        val freshEngine = SnakeGameEngine(Random(7))
+        val settings = GameSettings(foodCountMode = FoodCountMode.THREE)
+        val base = freshEngine.createNewGame(settings)
+        val head = base.snake.first()
+        val restored = base.copy(
+            status = GameStatus.RUNNING,
+            foods = listOf(
+                SpawnedFood(1L, head.step(Direction.RIGHT), FoodType.CYBER_APPLE, 0, null),
+                SpawnedFood(2L, GridPoint(1, 1), FoodType.CYBER_APPLE, 0, null),
+                SpawnedFood(5L, GridPoint(2, 2), FoodType.CYBER_APPLE, 0, null)
+            )
+        )
+        freshEngine.syncNextEntityId(restored)
+        val afterEat = freshEngine.stepTick(restored, settings).state
+        assertEquals(3, afterEat.foods.size)
+        assertEquals(3, afterEat.foods.map { it.id }.distinct().size)
+        assertTrue(afterEat.foods.any { it.id == 2L })
+        assertTrue(afterEat.foods.any { it.id == 5L })
+    }
+
+    @Test
+    fun `boardFxState clear skipUpToSeq ignores stale events and seeded foods stay settled at zero nanos`() {
+        val fx = com.doctorlestrange.serpentis.ui.components.BoardFxState()
+        fx.clear(skipUpToSeq = 10L)
+        fx.ingestEvent(
+            com.doctorlestrange.serpentis.ui.components.BoardFxEvent(
+                seq = 10L,
+                gridX = 5f,
+                gridY = 5f,
+                color = Color.Red,
+                shakeStrength = 1f,
+                flashAlpha = 0.4f
+            ),
+            reducedMotion = false,
+            isRetroLcd = false
+        )
+        assertFalse(fx.hasActiveFx())
+
+        fx.markInitialFoods(listOf(42L))
+        assertEquals(1f, fx.foodSpawnScale(42L, nowNanos = 0L, reducedMotion = false), 0.001f)
+        assertEquals(0.25f, fx.foodSpawnScale(99L, nowNanos = 100L, reducedMotion = false), 0.001f)
+    }
 }
