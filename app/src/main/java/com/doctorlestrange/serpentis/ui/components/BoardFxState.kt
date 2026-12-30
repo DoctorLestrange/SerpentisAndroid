@@ -61,8 +61,9 @@ class BoardFxState {
 
     // Bounded text-layout cache so common popups like "+10", "+20", "WARP +15" never re-measure
     private val textLayoutCache = LinkedHashMap<String, TextLayoutResult>(32, 0.75f, true)
+    private var lastFontStyle: TextStyle? = null
 
-    // Food spawn pop-in tracker (foodId -> spawnTimestampNanos)
+    // Food spawn pop-in tracker (foodId -> spawnTimestampNanos; Long.MIN_VALUE = already settled)
     private val seenFoodIds = LongArray(MAX_SEEN_FOODS)
     private val seenFoodStartNanos = LongArray(MAX_SEEN_FOODS)
     private var seenFoodCursor = 0
@@ -78,7 +79,7 @@ class BoardFxState {
     var lastConsumedSeq: Long = 0L
         private set
 
-    fun clear() {
+    fun clear(skipUpToSeq: Long = 0L) {
         pActive.fill(false)
         popActive.fill(false)
         seenFoodIds.fill(0L)
@@ -87,7 +88,7 @@ class BoardFxState {
         shakeStrength = 0f
         shakeTimeLeft = 0f
         edgeFlashAlpha = 0f
-        lastConsumedSeq = 0L
+        lastConsumedSeq = skipUpToSeq
     }
 
     fun hasActiveFx(): Boolean {
@@ -216,7 +217,9 @@ class BoardFxState {
         if (!hasSeededFoods) return 1f
         for (i in 0 until MAX_SEEN_FOODS) {
             if (seenFoodIds[i] == foodId) {
-                val elapsedSec = ((nowNanos - seenFoodStartNanos[i]).coerceAtLeast(0L)) / 1_000_000_000f
+                val start = seenFoodStartNanos[i]
+                if (start == Long.MIN_VALUE) return 1f
+                val elapsedSec = ((nowNanos - start).coerceAtLeast(0L)) / 1_000_000_000f
                 return when {
                     elapsedSec >= 0.22f -> 1f
                     elapsedSec < 0.13f -> {
@@ -239,12 +242,12 @@ class BoardFxState {
 
     fun needsFoodSeed(): Boolean = !hasSeededFoods
 
-    fun markInitialFoods(foodIds: List<Long>, nowNanos: Long) {
+    fun markInitialFoods(foodIds: List<Long>) {
         if (hasSeededFoods) return
         hasSeededFoods = true
         for (id in foodIds) {
             seenFoodIds[seenFoodCursor] = id
-            seenFoodStartNanos[seenFoodCursor] = nowNanos - 1_000_000_000L
+            seenFoodStartNanos[seenFoodCursor] = Long.MIN_VALUE
             seenFoodCursor = (seenFoodCursor + 1) % MAX_SEEN_FOODS
         }
     }
@@ -284,6 +287,10 @@ class BoardFxState {
         textMeasurer: TextMeasurer,
         fontStyle: TextStyle
     ) {
+        if (lastFontStyle != fontStyle) {
+            textLayoutCache.clear()
+            lastFontStyle = fontStyle
+        }
         for (i in 0 until MAX_POPUPS) {
             if (!popActive[i]) continue
             val label = popText[i]

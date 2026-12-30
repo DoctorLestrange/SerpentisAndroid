@@ -473,29 +473,39 @@ private fun DrawScope.drawStaticBoardLayer(
         drawRoundRect(obsBorder, topLeft, blockSize, obsCorner, style = obsStroke)
     }
 
-    // 6. Upgraded Containment / Hyperspace Border Frame
+    // 6. Upgraded Containment / Hyperspace Border Frame (inset by half stroke so full width stays crisp inside bitmap)
+    val borderStrokeW = cache.borderStrokeSolid!!.width
+    val borderHalf = borderStrokeW * 0.5f
+    val borderTopLeft = Offset(borderHalf, borderHalf)
+    val borderSize = Size(
+        (size.width - borderStrokeW).coerceAtLeast(1f),
+        (size.height - borderStrokeW).coerceAtLeast(1f)
+    )
     if (wrapsWalls) {
         // Subtle outer energy channel behind dashed rails
         drawRoundRect(
             color = arenaTheme.wallColor.copy(alpha = 0.20f),
+            topLeft = borderTopLeft,
+            size = borderSize,
             cornerRadius = cornerBoard,
-            size = size,
             style = cache.borderStrokeSolid!!
         )
         drawRoundRect(
             color = arenaTheme.wallColor.copy(alpha = 0.88f),
+            topLeft = borderTopLeft,
+            size = borderSize,
             cornerRadius = cornerBoard,
-            size = size,
             style = cache.borderStrokeWrap!!
         )
     } else {
         drawRoundRect(
             color = arenaTheme.wallColor,
+            topLeft = borderTopLeft,
+            size = borderSize,
             cornerRadius = cornerBoard,
-            size = size,
             style = cache.borderStrokeSolid!!
         )
-        val inset = (cellMin * 0.14f).coerceAtLeast(4f)
+        val inset = borderStrokeW + (cellMin * 0.10f).coerceAtLeast(3f)
         if (!arenaTheme.isRetroLcd) {
             drawRoundRect(
                 color = arenaTheme.wallColor.copy(alpha = 0.30f),
@@ -532,7 +542,8 @@ fun SnakeBoardCanvas(
     reducedMotion: Boolean,
     tickClock: TickClock,
     fxEvent: BoardFxEvent?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    runSessionId: Long = 0L
 ) {
     val aspectRatio = remember(gameState.boardWidth, gameState.boardHeight) {
         gameState.boardWidth.toFloat() / gameState.boardHeight.toFloat().coerceAtLeast(1f)
@@ -546,16 +557,15 @@ fun SnakeBoardCanvas(
     val isRunning = gameState.status == GameStatus.RUNNING
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    // Clear stale FX when a brand-new game starts (tick resets to 0)
-    LaunchedEffect(gameState.currentTick == 0 && gameState.status == GameStatus.READY) {
-        if (gameState.currentTick == 0 && gameState.status == GameStatus.READY) {
-            fxState.clear()
-        }
+    // Clear stale FX deterministically whenever a new/restarted/resumed run session starts
+    LaunchedEffect(runSessionId) {
+        fxState.clear(skipUpToSeq = fxEvent?.seq ?: 0L)
     }
 
     // Ingest discrete juice FX events without touching GameState or causing per-frame recompositions
-    LaunchedEffect(fxEvent?.seq) {
+    LaunchedEffect(fxEvent?.seq, gameState.status) {
         val evt = fxEvent ?: return@LaunchedEffect
+        if (gameState.status == GameStatus.READY) return@LaunchedEffect
         fxState.ingestEvent(
             event = evt,
             reducedMotion = reducedMotion,
@@ -566,7 +576,7 @@ fun SnakeBoardCanvas(
     // Uncapped VSYNC-locked animation driver (60/90/120/144/165Hz+).
     // Stops automatically when paused, backgrounded, or after post-game FX finish to save battery.
     val shouldDriveClock = (isRunning && (smoothMovement || !reducedMotion)) ||
-        (gameState.status != GameStatus.PAUSED && !reducedMotion && (fxEvent != null))
+        (gameState.status != GameStatus.PAUSED && fxEvent != null)
     LaunchedEffect(isRunning, smoothMovement, reducedMotion, gameState.status, fxEvent?.seq, lifecycleOwner) {
         if (shouldDriveClock) {
             lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -580,7 +590,7 @@ fun SnakeBoardCanvas(
                         fxState.step(dtSec)
                         frameTimeNanos.longValue = nowNanos
                     }
-                    if (!isRunning && !fxState.hasActiveFx()) {
+                    if ((!isRunning || (reducedMotion && !smoothMovement)) && !fxState.hasActiveFx()) {
                         idleFrames++
                         if (idleFrames >= 2) break
                     } else {
@@ -621,7 +631,7 @@ fun SnakeBoardCanvas(
             val nowNanos = frameTimeNanos.longValue
             val timeSec = if (reducedMotion) 0f else (nowNanos / 1_000_000_000.0).toFloat()
             if (fxState.needsFoodSeed()) {
-                fxState.markInitialFoods(gameState.foods.map { it.id }, nowNanos)
+                fxState.markInitialFoods(gameState.foods.map { it.id })
             }
 
             drawCache.ensureCellMetrics(cellMin)
@@ -691,10 +701,12 @@ fun SnakeBoardCanvas(
 
                     if (gameState.mode.isTimedBlitz && gameState.remainingBlitzMillis in 1L..15_000L && isRunning) {
                         val warnAlpha = 0.20f + 0.28f * (0.5f + 0.5f * sin(timeSec * 10f))
-                        drawRect(
+                        val warnCorner = CornerRadius(cellMin * 0.42f, cellMin * 0.42f)
+                        drawRoundRect(
                             color = DARK_BOARD_HAZARD.copy(alpha = warnAlpha),
                             topLeft = Offset.Zero,
                             size = size,
+                            cornerRadius = warnCorner,
                             style = drawCache.edgeFlashStroke!!
                         )
                     }
@@ -1256,9 +1268,14 @@ fun SnakeBoardCanvas(
                             val outX = wrapOutXs[i]
                             val outY = wrapOutYs[i]
                             if (isHead && !arenaTheme.isRetroLcd) {
+                                val auraColor = when {
+                                    gameState.isOverdriveActive -> Color(0xFFFFC837)
+                                    gameState.isSlowMoActive -> Color(0xFF00E5FF)
+                                    else -> skin.glowColor
+                                }
                                 val glowAlpha = if (arenaTheme.isLightBoard) 0.16f else 0.28f
                                 drawCircle(
-                                    color = skin.glowColor.copy(alpha = glowAlpha * localAlpha),
+                                    color = auraColor.copy(alpha = glowAlpha * localAlpha),
                                     radius = cellMin * 0.64f,
                                     center = Offset((outX + 0.5f) * cellW, (outY + 0.5f) * cellH)
                                 )
