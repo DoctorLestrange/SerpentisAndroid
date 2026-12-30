@@ -420,7 +420,8 @@ class GameRepository(
             hapticsEnabled = prefs.getBoolean("hapticsEnabled", true),
             showGridLines = prefs.getBoolean("showGridLines", true),
             smoothMovement = prefs.getBoolean("smoothMovement", true),
-            swipeSensitivity = prefs.getFloat("swipeSensitivity", 1.0f).coerceIn(0.5f, 1.5f)
+            swipeSensitivity = prefs.getFloat("swipeSensitivity", 1.0f).coerceIn(0.5f, 1.5f),
+            reducedMotion = prefs.getBoolean("reducedMotion", false)
         )
     }
 
@@ -447,6 +448,7 @@ class GameRepository(
             .putBoolean("showGridLines", s.showGridLines)
             .putBoolean("smoothMovement", s.smoothMovement)
             .putFloat("swipeSensitivity", s.swipeSensitivity)
+            .putBoolean("reducedMotion", s.reducedMotion)
             .apply()
     }
 

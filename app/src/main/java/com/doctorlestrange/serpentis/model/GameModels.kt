@@ -924,7 +924,8 @@ data class GameSettings(
     val hapticsEnabled: Boolean = true,
     val showGridLines: Boolean = true,
     val smoothMovement: Boolean = true,
-    val swipeSensitivity: Float = 1.0f
+    val swipeSensitivity: Float = 1.0f,
+    val reducedMotion: Boolean = false
 ) {
     val poisonEnabled: Boolean
         get() = poisonMode != PoisonMode.OFF
