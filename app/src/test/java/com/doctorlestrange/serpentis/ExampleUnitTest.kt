@@ -784,4 +784,68 @@ class ExampleUnitTest {
         assertEquals(2, resized.foods.count { it.type == FoodType.CYBER_APPLE })
         assertEquals(1, resized.foods.count { it.type == FoodType.POISON_SKULL })
     }
+
+    @Test
+    fun `arcade rank tiers scale monotonically and reducedMotion never affects scoring or matchesSettings`() {
+        val rookie = com.doctorlestrange.serpentis.ui.components.computeArcadeRank(
+            com.doctorlestrange.serpentis.data.CareerStats(bestScoreOverall = 0)
+        )
+        val vector = com.doctorlestrange.serpentis.ui.components.computeArcadeRank(
+            com.doctorlestrange.serpentis.data.CareerStats(bestScoreOverall = 300)
+        )
+        val striker = com.doctorlestrange.serpentis.ui.components.computeArcadeRank(
+            com.doctorlestrange.serpentis.data.CareerStats(bestScoreOverall = 900)
+        )
+        val viper = com.doctorlestrange.serpentis.ui.components.computeArcadeRank(
+            com.doctorlestrange.serpentis.data.CareerStats(bestScoreOverall = 2000)
+        )
+        val apex = com.doctorlestrange.serpentis.ui.components.computeArcadeRank(
+            com.doctorlestrange.serpentis.data.CareerStats(bestScoreOverall = 3500)
+        )
+        val grandmaster = com.doctorlestrange.serpentis.ui.components.computeArcadeRank(
+            com.doctorlestrange.serpentis.data.CareerStats(bestScoreOverall = 6000)
+        )
+        assertEquals("ROOKIE", rookie.title)
+        assertEquals("VECTOR", vector.title)
+        assertEquals("STRIKER", striker.title)
+        assertEquals("VIPER", viper.title)
+        assertEquals("APEX", apex.title)
+        assertEquals("GRANDMASTER", grandmaster.title)
+        assertEquals(1f, grandmaster.progressToNext, 0.001f)
+
+        val base = GameSettings(reducedMotion = false)
+        val reduced = base.copy(reducedMotion = true)
+        assertEquals(
+            ScoreMultiplierCalculator.calculate(base).totalMultiplier,
+            ScoreMultiplierCalculator.calculate(reduced).totalMultiplier,
+            0.0001f
+        )
+        assertTrue(engine.createNewGame(base).matchesSettings(reduced))
+    }
+
+    @Test
+    fun `boardFxState respects reducedMotion, deduplicates events, and expires particles cleanly`() {
+        val fx = com.doctorlestrange.serpentis.ui.components.BoardFxState()
+        val evt = com.doctorlestrange.serpentis.ui.components.BoardFxEvent(
+            seq = 1L,
+            gridX = 5f,
+            gridY = 5f,
+            color = Color.Green,
+            popupText = "+10",
+            particleCount = 12,
+            shakeStrength = 0.8f,
+            flashAlpha = 0.3f
+        )
+        fx.ingestEvent(evt, reducedMotion = true, isRetroLcd = false)
+        assertEquals(androidx.compose.ui.geometry.Offset.Zero, fx.currentShakeOffset(40f))
+        assertTrue(fx.hasActiveFx())
+
+        // Duplicate sequence is ignored
+        fx.ingestEvent(evt, reducedMotion = false, isRetroLcd = false)
+        assertEquals(androidx.compose.ui.geometry.Offset.Zero, fx.currentShakeOffset(40f))
+
+        // Stepping beyond max popup/particle lifetime clears all FX cleanly
+        repeat(40) { fx.step(0.03f) }
+        assertFalse(fx.hasActiveFx())
+    }
 }
