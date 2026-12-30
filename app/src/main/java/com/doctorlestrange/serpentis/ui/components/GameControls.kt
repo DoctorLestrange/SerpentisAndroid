@@ -11,11 +11,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -27,7 +26,6 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -39,6 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.doctorlestrange.serpentis.model.ControlScheme
 import com.doctorlestrange.serpentis.model.Direction
 
@@ -78,7 +79,7 @@ fun GameControlsBar(
             modifier = modifier
         )
         ControlScheme.SWIPE_ONLY -> {
-            // No bottom control bar in SWIPE_ONLY mode so the play grid can use the full area down to the bottom bar
+            // Pure gesture arena — full unobstructed vertical space
         }
     }
 }
@@ -93,6 +94,10 @@ private fun DPadControls(
     var centerPressed by remember { mutableStateOf(false) }
     val currentOnTogglePause by rememberUpdatedState(onTogglePause)
     val pauseDesc = if (isRunning) "Pause Game" else "Resume Game"
+    val centerShape = rememberChamferShape(10.dp)
+    val primary = MaterialTheme.colorScheme.primary
+    val baseColor = MaterialTheme.colorScheme.surfaceVariant
+    val lipColor = remember(baseColor) { lerp(baseColor, Color.Black, 0.45f) }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -107,7 +112,7 @@ private fun DPadControls(
         Spacer(modifier = Modifier.height(6.dp))
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             ArcadePadButton(
                 icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
@@ -117,22 +122,13 @@ private fun DPadControls(
             )
             Box(
                 modifier = Modifier
-                    .size(52.dp)
+                    .size(56.dp)
                     .minimumInteractiveComponentSize()
-                    .clip(CircleShape)
-                    .background(
-                        if (centerPressed) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant
-                        }
-                    )
-                    .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape)
                     .semantics {
                         role = Role.Button
                         contentDescription = pauseDesc
                         onClick {
-                            onTogglePause()
+                            currentOnTogglePause()
                             true
                         }
                     }
@@ -152,14 +148,38 @@ private fun DPadControls(
                             }
                         }
                     }
-                    .testTag("dpad_center_pause"),
-                contentAlignment = Alignment.Center
+                    .testTag("dpad_center_pause")
             ) {
-                Icon(
-                    imageVector = if (isRunning) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
+                // Stationary bottom lip
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .padding(top = 4.dp)
+                        .clip(centerShape)
+                        .background(lipColor)
                 )
+                // Moving cap
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .padding(bottom = 4.dp)
+                        .offset(y = if (centerPressed) 3.dp else 0.dp)
+                        .clip(centerShape)
+                        .background(if (centerPressed) primary.copy(alpha = 0.30f) else baseColor)
+                        .border(
+                            width = if (centerPressed) 2.dp else 1.dp,
+                            color = primary.copy(alpha = if (centerPressed) 1f else 0.65f),
+                            shape = centerShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isRunning) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        contentDescription = null,
+                        tint = primary,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
             }
             ArcadePadButton(
                 icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -195,16 +215,16 @@ private fun SplitThumbControls(
                 icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                 contentDesc = "Move Left",
                 testTag = "split_left",
-                width = 72.dp,
-                height = 68.dp,
+                width = 74.dp,
+                height = 70.dp,
                 onPress = { onDirection(Direction.LEFT) }
             )
             ArcadePadButton(
                 icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDesc = "Move Right",
                 testTag = "split_right",
-                width = 72.dp,
-                height = 68.dp,
+                width = 74.dp,
+                height = 70.dp,
                 onPress = { onDirection(Direction.RIGHT) }
             )
         }
@@ -214,16 +234,16 @@ private fun SplitThumbControls(
                 icon = Icons.Filled.KeyboardArrowUp,
                 contentDesc = "Move Up",
                 testTag = "split_up",
-                width = 88.dp,
-                height = 54.dp,
+                width = 90.dp,
+                height = 56.dp,
                 onPress = { onDirection(Direction.UP) }
             )
             ArcadePadButton(
                 icon = Icons.Filled.KeyboardArrowDown,
                 contentDesc = "Move Down",
                 testTag = "split_down",
-                width = 88.dp,
-                height = 54.dp,
+                width = 90.dp,
+                height = 56.dp,
                 onPress = { onDirection(Direction.DOWN) }
             )
         }
@@ -239,7 +259,7 @@ private fun RelativeSteerControls(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         InstantSteerPaddle(
@@ -273,12 +293,14 @@ private fun InstantSteerPaddle(
     var isPressed by remember { mutableStateOf(false) }
     val currentOnPress by rememberUpdatedState(onPress)
     val accent = if (isRight) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
+    val baseColor = MaterialTheme.colorScheme.surfaceVariant
+    val lipColor = remember(baseColor) { lerp(baseColor, Color.Black, 0.45f) }
+    val shape = rememberChamferShape(12.dp)
 
-    Surface(
+    Box(
         modifier = modifier
-            .height(68.dp)
+            .height(72.dp)
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(18.dp))
             .semantics {
                 role = Role.Button
                 contentDescription = label
@@ -303,17 +325,26 @@ private fun InstantSteerPaddle(
                     }
                 }
             }
-            .testTag(testTag),
-        color = if (isPressed) accent.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceVariant,
-        shape = RoundedCornerShape(18.dp),
-        tonalElevation = 4.dp
+            .testTag(testTag)
     ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .padding(top = 5.dp)
+                .clip(shape)
+                .background(lipColor)
+        )
         Row(
             modifier = Modifier
+                .matchParentSize()
+                .padding(bottom = 5.dp)
+                .offset(y = if (isPressed) 4.dp else 0.dp)
+                .clip(shape)
+                .background(if (isPressed) accent.copy(alpha = 0.28f) else baseColor)
                 .border(
-                    width = if (isPressed) 2.5.dp else 1.5.dp,
-                    color = accent.copy(alpha = if (isPressed) 1f else 0.6f),
-                    shape = RoundedCornerShape(18.dp)
+                    width = if (isPressed) 2.dp else 1.dp,
+                    color = accent.copy(alpha = if (isPressed) 1f else 0.62f),
+                    shape = shape
                 )
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -330,7 +361,7 @@ private fun InstantSteerPaddle(
             }
             Text(
                 text = label,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, letterSpacing = 1.sp),
                 color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.Bold
             )
@@ -352,27 +383,21 @@ private fun ArcadePadButton(
     icon: ImageVector,
     contentDesc: String,
     testTag: String,
-    width: Dp = 74.dp,
-    height: Dp = 54.dp,
+    width: Dp = 78.dp,
+    height: Dp = 56.dp,
     onPress: () -> Unit
 ) {
     var isPressed by remember { mutableStateOf(false) }
     val currentOnPress by rememberUpdatedState(onPress)
     val primary = MaterialTheme.colorScheme.primary
+    val baseColor = MaterialTheme.colorScheme.surfaceVariant
+    val lipColor = remember(baseColor) { lerp(baseColor, Color.Black, 0.45f) }
+    val shape = rememberChamferShape(10.dp)
 
     Box(
         modifier = Modifier
             .size(width = width, height = height)
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(16.dp))
-            .background(
-                if (isPressed) primary.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceVariant
-            )
-            .border(
-                width = if (isPressed) 2.5.dp else 1.5.dp,
-                color = primary.copy(alpha = if (isPressed) 0.95f else 0.45f),
-                shape = RoundedCornerShape(16.dp)
-            )
             .semantics {
                 role = Role.Button
                 contentDescription = contentDesc
@@ -397,14 +422,37 @@ private fun ArcadePadButton(
                     }
                 }
             }
-            .testTag(testTag),
-        contentAlignment = Alignment.Center
+            .testTag(testTag)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (isPressed) primary else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(32.dp)
+        // Stationary beveled bottom lip
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .padding(top = 4.dp)
+                .clip(shape)
+                .background(lipColor)
         )
+        // Moving tactile directional keycap (fires immediately on ACTION_DOWN)
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .padding(bottom = 4.dp)
+                .offset(y = if (isPressed) 3.dp else 0.dp)
+                .clip(shape)
+                .background(if (isPressed) primary.copy(alpha = 0.28f) else baseColor)
+                .border(
+                    width = if (isPressed) 2.dp else 1.dp,
+                    color = primary.copy(alpha = if (isPressed) 1f else 0.48f),
+                    shape = shape
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (isPressed) primary else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(32.dp)
+            )
+        }
     }
 }

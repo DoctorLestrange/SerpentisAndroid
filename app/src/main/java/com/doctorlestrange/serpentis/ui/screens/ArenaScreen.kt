@@ -1,6 +1,10 @@
 package com.doctorlestrange.serpentis.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -11,6 +15,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,8 +26,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
@@ -32,20 +35,11 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -67,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.doctorlestrange.serpentis.R
 import com.doctorlestrange.serpentis.model.ActiveBuff
 import com.doctorlestrange.serpentis.model.ControlScheme
@@ -77,15 +73,25 @@ import com.doctorlestrange.serpentis.model.GameStatus
 import com.doctorlestrange.serpentis.model.ScoreMultiplierBreakdown
 import com.doctorlestrange.serpentis.model.ScoreMultiplierCalculator
 import com.doctorlestrange.serpentis.ui.TickClock
+import com.doctorlestrange.serpentis.ui.components.ArcadeBadge
+import com.doctorlestrange.serpentis.ui.components.ArcadeButton
+import com.doctorlestrange.serpentis.ui.components.ArcadeIconButton
+import com.doctorlestrange.serpentis.ui.components.ArcadeMeterBar
+import com.doctorlestrange.serpentis.ui.components.ArcadeOutlineButton
+import com.doctorlestrange.serpentis.ui.components.ArcadePanel
+import com.doctorlestrange.serpentis.ui.components.BoardFxEvent
 import com.doctorlestrange.serpentis.ui.components.GameControlsBar
 import com.doctorlestrange.serpentis.ui.components.SnakeBoardCanvas
+import com.doctorlestrange.serpentis.ui.components.rememberChamferShape
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @Composable
 fun ArenaScreen(
     gameState: GameState,
     settings: GameSettings,
     tickClock: TickClock,
+    fxEvent: BoardFxEvent?,
     onDirectionInput: (Direction) -> Unit,
     onRelativeTurnInput: (Boolean) -> Unit,
     onStartOrResume: () -> Unit,
@@ -119,16 +125,17 @@ fun ArenaScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
             .padding(
-                horizontal = if (isCompactPadding) 4.dp else 12.dp,
-                vertical = if (isCompactPadding) 4.dp else 8.dp
+                horizontal = if (isCompactPadding) 4.dp else 10.dp,
+                vertical = if (isCompactPadding) 2.dp else 6.dp
             ),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // 1. Fixed-Height Tactical HUD Header (integrates buffs & blitz timer so play grid never shifts or resizes)
+        // 1. Minimalist Floating Diegetic Arcade HUD (no bulky grey card, no duplicate combo readout)
         Box(
             modifier = Modifier
-                .widthIn(max = 640.dp)
+                .widthIn(max = 680.dp)
                 .fillMaxWidth()
         ) {
             ArenaHudHeader(
@@ -153,22 +160,18 @@ fun ArenaScreen(
                 currentTickIntervalMs = gameState.currentTickIntervalMs,
                 activeBuffs = gameState.activeBuffs,
                 poisonCount = gameState.poisonMode.skullCount,
+                reducedMotion = settings.reducedMotion,
                 onTogglePause = onTogglePause,
                 onRestart = onRestartGame
             )
         }
 
-        // 2. Unified Interactive Play & Outer-Swipe Region
-        // Covers the entire space below the header and above the bottom navigation bar.
-        // Control buttons and modal cards consume their own pointer events first,
-        // so swipes anywhere inside OR outside the play grid steer the snake.
-        // Restricted to at most 2 perpendicular moves per continuous gesture (L-swipe)
-        // with cross-axis drift filtering so single swipes and L-swipes never trigger a 3rd self-biting turn.
+        // 2. Unified Interactive Play & Outer-Swipe Region (full remaining screen height!)
         Column(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(top = 4.dp)
+                .padding(top = 2.dp)
                 .testTag("arena_swipe_region")
                 .pointerInput(firstThresholdPx, secondThresholdPx) {
                     awaitEachGesture {
@@ -209,8 +212,6 @@ fun ArenaScreen(
                                             change.consume()
                                         }
                                     } else {
-                                        // 2nd leg of an L-swipe: only accumulate movement perpendicular to firstSwipeDir,
-                                        // bleeding off cross-axis drift while moving along the first leg.
                                         val firstWasVertical =
                                             firstSwipeDir == Direction.UP || firstSwipeDir == Direction.DOWN
                                         if (firstWasVertical) {
@@ -256,7 +257,7 @@ fun ArenaScreen(
                 },
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Center Arena Play Area + Status Overlays
+            // Center Arena Play Area + Arcade Status Overlays
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -272,8 +273,10 @@ fun ArenaScreen(
                     arenaTheme = settings.arenaTheme,
                     showGridLines = settings.showGridLines,
                     smoothMovement = settings.smoothMovement,
+                    reducedMotion = settings.reducedMotion,
                     fullAreaGrid = isNonSquareRun,
                     tickClock = tickClock,
+                    fxEvent = fxEvent,
                     modifier = Modifier.fillMaxSize()
                 )
 
@@ -322,13 +325,14 @@ fun ArenaScreen(
                 ) {
                     RunSummaryOverlayCard(
                         gameState = gameState,
+                        reducedMotion = settings.reducedMotion,
                         onPlayAgain = onRestartGame,
                         onExit = onExitToHome
                     )
                 }
             }
 
-            // 3. Bottom Ergonomic Controls (buttons consume their own touches; empty space around them allows swipes)
+            // 3. Bottom Tactile Arcade Controls
             Box(
                 modifier = Modifier
                     .widthIn(max = 640.dp)
@@ -342,7 +346,7 @@ fun ArenaScreen(
                     onTogglePause = onTogglePause,
                     modifier = Modifier.padding(
                         top = if (isCompactPadding) 2.dp else 6.dp,
-                        bottom = if (isCompactPadding) 2.dp else 4.dp
+                        bottom = if (isCompactPadding) 2.dp else 6.dp
                     )
                 )
             }
@@ -350,37 +354,18 @@ fun ArenaScreen(
     }
 
     if (showDiscardDialog) {
-        AlertDialog(
-            onDismissRequest = { showDiscardDialog = false },
-            title = { Text("Discard Current Run?") },
-            text = {
-                Text(
-                    "Your current progress (Score ${gameState.score}, Length ${gameState.snakeLength}) will be permanently discarded and won't be saved to your Records."
-                )
+        ArcadeConfirmDialog(
+            title = "Discard Current Run?",
+            message = "Your current progress (Score ${gameState.score}, Length ${gameState.snakeLength}) will be permanently discarded and won't be saved to your Records.",
+            confirmLabel = "DISCARD",
+            isDestructive = true,
+            confirmTestTag = "confirm_discard_run_button",
+            cancelTestTag = "cancel_discard_run_button",
+            onConfirm = {
+                showDiscardDialog = false
+                onDiscardAndExit()
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showDiscardDialog = false
-                        onDiscardAndExit()
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
-                    ),
-                    modifier = Modifier.testTag("confirm_discard_run_button")
-                ) {
-                    Text("Discard")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { showDiscardDialog = false },
-                    modifier = Modifier.testTag("cancel_discard_run_button")
-                ) {
-                    Text("Cancel")
-                }
-            }
+            onDismiss = { showDiscardDialog = false }
         )
     }
 }
@@ -403,228 +388,193 @@ private fun ArenaHudHeader(
     currentTickIntervalMs: Long,
     activeBuffs: List<ActiveBuff>,
     poisonCount: Int,
+    reducedMotion: Boolean,
     onTogglePause: () -> Unit,
     onRestart: () -> Unit
 ) {
-    Surface(
+    // Pop animation on combo increase
+    val comboScale = remember { Animatable(1f) }
+    LaunchedEffect(comboCount, reducedMotion) {
+        if (comboCount > 1 && !reducedMotion) {
+            comboScale.snapTo(1.26f)
+            comboScale.animateTo(1f, animationSpec = spring(stiffness = 700f, dampingRatio = 0.55f))
+        }
+    }
+
+    Column(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 2.dp)
             .testTag("arena_hud_header"),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shape = RoundedCornerShape(16.dp)
+        verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        Column(
+        // Top Floating Row (fixed 46dp height, transparent backdrop — feels like a true game HUD)
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+                .height(46.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // Top Row: Fixed 46.dp height so score/combo changes never alter header height
+            // Left: Score + Best + Length
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(46.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Column {
-                        Text(
-                            text = "SCORE",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = "$score",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            modifier = Modifier.testTag("hud_score_text")
-                        )
-                    }
+                Column {
+                    Text(
+                        text = "SCORE",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 1.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = "$score",
+                        style = MaterialTheme.typography.headlineMedium.copy(fontSize = 24.sp),
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        modifier = Modifier.testTag("hud_score_text")
+                    )
+                }
 
-                    Column {
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
                         Text(
-                            text = "BEST",
+                            text = "★",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
+                            color = MaterialTheme.colorScheme.tertiary
                         )
                         Text(
                             text = "$highScoreForMode",
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.tertiary,
-                            fontWeight = FontWeight.Bold,
                             maxLines = 1
                         )
                     }
-
-                    Column {
-                        Text(
-                            text = "LEN",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = "$snakeLength",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1
-                        )
-                    }
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    if (comboCount > 1) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.tertiaryContainer,
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.border(
-                                1.dp,
-                                MaterialTheme.colorScheme.tertiary,
-                                RoundedCornerShape(8.dp)
-                            )
-                        ) {
-                            Text(
-                                text = "${comboCount}x",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.tertiary,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
-
-                    IconButton(
-                        onClick = onTogglePause,
-                        modifier = Modifier.testTag("hud_pause_button")
-                    ) {
-                        Icon(
-                            imageVector = if (isRunning) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = stringResource(R.string.pause_game),
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-
-                    IconButton(
-                        onClick = onRestart,
-                        modifier = Modifier.testTag("hud_restart_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Refresh,
-                            contentDescription = stringResource(R.string.restart_game),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        text = "LEN $snakeLength",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
                 }
             }
 
-            // Bottom Strip: Strictly fixed 24.dp height!
-            // Displays Active Buffs (e.g., 2x Overdrive, Phase Ghost, Chrono Shard) and/or Blitz Timer
-            // without ever shifting or resizing the play grid below!
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(24.dp),
-                contentAlignment = Alignment.CenterStart
+            // Right: Single dramatic Combo badge + Pause / Restart chamfered icons
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                val hasBuffs = activeBuffs.isNotEmpty()
-                val isBlitz = isTimedBlitz
-
-                if (hasBuffs || isBlitz) {
-                    val isCrowded = activeBuffs.size + (if (isBlitz) 1 else 0) >= 3
-                    Row(
-                        modifier = if (isCrowded) {
-                            Modifier
-                                .fillMaxSize()
-                                .horizontalScroll(rememberScrollState())
-                        } else {
-                            Modifier.fillMaxSize()
-                        },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                if (comboCount > 1) {
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier.scale(comboScale.value)
                     ) {
-                        if (isBlitz) {
-                            CompactBlitzTimerChip(
-                                remainingMillis = remainingBlitzMillis,
-                                modifier = if (isCrowded) Modifier else Modifier.weight(if (hasBuffs) 0.9f else 1f)
-                            )
-                        }
-                        activeBuffs.forEach { buff ->
-                            CompactBuffChip(
-                                buff = buff,
-                                compact = isCrowded,
-                                modifier = if (isCrowded) Modifier else Modifier.weight(1f)
-                            )
-                        }
-                    }
-                } else {
-                    // Ambient tactical telemetry strip when no buffs are active (keeps height 100% constant)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f))
-                            .padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        val poisonBadge = when {
-                            poisonCount <= 0 -> ""
-                            poisonCount == 1 -> " • ☠"
-                            else -> " • ☠×$poisonCount"
-                        }
-                        Text(
-                            text = "${modeTitle.uppercase()} • ${difficultyTitle.uppercase()}$poisonBadge",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
+                        ArcadeBadge(
+                            text = "×$comboCount",
+                            color = MaterialTheme.colorScheme.tertiary,
+                            cut = 5.dp,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                         )
-                        if (comboCount > 1) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = "${comboCount}x CHAIN",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.tertiary,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1
-                                )
-                                LinearProgressIndicator(
-                                    progress = { comboRemainingFraction },
-                                    modifier = Modifier
-                                        .width(56.dp)
-                                        .height(4.dp)
-                                        .clip(RoundedCornerShape(2.dp)),
-                                    color = MaterialTheme.colorScheme.tertiary,
-                                    trackColor = MaterialTheme.colorScheme.surfaceVariant
-                                )
-                            }
-                        } else {
-                            val cellsPerSec = 1000f / currentTickIntervalMs.coerceAtLeast(1L).toFloat()
-                            Text(
-                                text = "${ScoreMultiplierBreakdown.formatMultiplier(scoreMultiplier)} • ${"%.1f".format(cellsPerSec)}/s • ${boardWidth}×${boardHeight}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
-                        }
+                        ArcadeMeterBar(
+                            progress = comboRemainingFraction,
+                            color = MaterialTheme.colorScheme.tertiary,
+                            segments = 6,
+                            height = 3.dp,
+                            modifier = Modifier.width(40.dp)
+                        )
                     }
+                }
+
+                ArcadeIconButton(
+                    icon = if (isRunning) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    contentDescription = stringResource(R.string.pause_game),
+                    onClick = onTogglePause,
+                    size = 40.dp,
+                    modifier = Modifier.testTag("hud_pause_button")
+                )
+
+                ArcadeIconButton(
+                    icon = Icons.Filled.Refresh,
+                    contentDescription = stringResource(R.string.restart_game),
+                    onClick = onRestart,
+                    size = 40.dp,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("hud_restart_button")
+                )
+            }
+        }
+
+        // Fixed 20dp Telemetry Strip (active buffs / Blitz clock / whisper-quiet stats — zero layout shifts)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(20.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            val hasBuffs = activeBuffs.isNotEmpty()
+            val isBlitz = isTimedBlitz
+
+            if (hasBuffs || isBlitz) {
+                val isCrowded = activeBuffs.size + (if (isBlitz) 1 else 0) >= 3
+                Row(
+                    modifier = if (isCrowded) {
+                        Modifier
+                            .fillMaxSize()
+                            .horizontalScroll(rememberScrollState())
+                    } else {
+                        Modifier.fillMaxSize()
+                    },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (isBlitz) {
+                        CompactBlitzTimerChip(
+                            remainingMillis = remainingBlitzMillis,
+                            modifier = if (isCrowded) Modifier else Modifier.weight(if (hasBuffs) 0.9f else 1f)
+                        )
+                    }
+                    activeBuffs.forEach { buff ->
+                        CompactBuffChip(
+                            buff = buff,
+                            compact = isCrowded,
+                            modifier = if (isCrowded) Modifier else Modifier.weight(1f)
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    val poisonBadge = when {
+                        poisonCount <= 0 -> ""
+                        poisonCount == 1 -> " • ☠"
+                        else -> " • ☠×$poisonCount"
+                    }
+                    Text(
+                        text = "${modeTitle.uppercase()} • ${difficultyTitle.uppercase()}$poisonBadge",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, letterSpacing = 0.8.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    val cellsPerSec = 1000f / currentTickIntervalMs.coerceAtLeast(1L).toFloat()
+                    Text(
+                        text = "${ScoreMultiplierBreakdown.formatMultiplier(scoreMultiplier)} • ${"%.1f".format(cellsPerSec)}/s • ${boardWidth}×${boardHeight}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.88f),
+                        maxLines = 1
+                    )
                 }
             }
         }
@@ -641,37 +591,35 @@ private fun CompactBlitzTimerChip(
     val secs = totalSeconds % 60
     val progress = (remainingMillis.toFloat() / 120_000f).coerceIn(0f, 1f)
     val barColor = if (totalSeconds <= 15) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary
+    val shape = rememberChamferShape(4.dp)
 
     Row(
         modifier = modifier
-            .height(24.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f))
-            .padding(horizontal = 8.dp),
+            .height(20.dp)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f))
+            .padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Icon(
             imageVector = Icons.Filled.Timer,
             contentDescription = null,
             tint = barColor,
-            modifier = Modifier.size(13.dp)
+            modifier = Modifier.size(12.dp)
         )
         Text(
             text = "%d:%02d".format(mins, secs),
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.sp),
             color = barColor,
-            fontWeight = FontWeight.Bold,
             maxLines = 1
         )
-        LinearProgressIndicator(
-            progress = { progress },
-            modifier = Modifier
-                .weight(1f)
-                .height(4.dp)
-                .clip(RoundedCornerShape(2.dp)),
+        ArcadeMeterBar(
+            progress = progress,
             color = barColor,
-            trackColor = MaterialTheme.colorScheme.surfaceVariant
+            segments = 10,
+            height = 4.dp,
+            modifier = Modifier.weight(1f)
         )
     }
 }
@@ -688,38 +636,36 @@ private fun CompactBuffChip(
     } else {
         buff.type.color
     }
+    val shape = rememberChamferShape(4.dp)
 
     Row(
         modifier = modifier
-            .height(24.dp)
-            .clip(RoundedCornerShape(6.dp))
+            .height(20.dp)
+            .clip(shape)
             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f))
-            .border(1.dp, chipTint.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
-            .padding(horizontal = if (compact) 6.dp else 8.dp),
+            .border(1.dp, chipTint.copy(alpha = 0.65f), shape)
+            .padding(horizontal = if (compact) 5.dp else 7.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 5.dp)
     ) {
         Text(
-            text = if (compact) buff.type.symbol else "${buff.type.symbol} ${buff.type.title}",
-            style = MaterialTheme.typography.labelSmall,
+            text = if (compact) buff.type.symbol else "${buff.type.symbol} ${buff.type.title.uppercase()}",
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 9.5.sp),
             color = chipTint,
-            fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = if (compact) Modifier else Modifier.weight(1f, fill = false)
         )
-        LinearProgressIndicator(
-            progress = { buff.progress },
-            modifier = Modifier
-                .width(if (compact) 24.dp else 36.dp)
-                .height(4.dp)
-                .clip(RoundedCornerShape(2.dp)),
+        ArcadeMeterBar(
+            progress = buff.progress,
             color = chipTint,
-            trackColor = MaterialTheme.colorScheme.surfaceVariant
+            segments = 6,
+            height = 4.dp,
+            modifier = Modifier.width(if (compact) 22.dp else 32.dp)
         )
         Text(
             text = "${buff.remainingTicks}t",
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1
         )
@@ -736,91 +682,71 @@ private fun ReadyLaunchOverlay(
     onLaunch: () -> Unit
 ) {
     val controlHint = when (controlScheme) {
-        ControlScheme.DPAD -> "Tap, swipe, or use D-Pad to start"
-        ControlScheme.SPLIT_BUTTONS -> "Tap, swipe, or use Dual Split buttons"
-        ControlScheme.RELATIVE_STEER -> "Tap, swipe, or use Turn Left/Right"
-        ControlScheme.SWIPE_ONLY -> "Tap or swipe anywhere to start"
+        ControlScheme.DPAD -> "TAP, SWIPE, OR USE D-PAD"
+        ControlScheme.SPLIT_BUTTONS -> "TAP, SWIPE, OR DUAL SPLIT"
+        ControlScheme.RELATIVE_STEER -> "TAP, SWIPE, OR TURN L/R"
+        ControlScheme.SWIPE_ONLY -> "TAP OR SWIPE ANYWHERE"
     }
     val rating = ScoreMultiplierCalculator.ratingForMultiplier(scoreMultiplier)
     val ratingColor = calibratedRatingColor(rating.color)
 
-    Card(
-        modifier = Modifier
-            .padding(24.dp)
-            .border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(22.dp)),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
-        ),
-        shape = RoundedCornerShape(22.dp)
+    ArcadePanel(
+        cut = 16.dp,
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
+        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+        borderWidth = 1.5.dp,
+        showCornerTicks = true,
+        tickColor = MaterialTheme.colorScheme.primary,
+        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 20.dp),
+        modifier = Modifier.padding(24.dp)
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
                 text = modeTitle.uppercase(),
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.primary
+                style = MaterialTheme.typography.headlineSmall.copy(letterSpacing = 1.8.sp),
+                color = MaterialTheme.colorScheme.primary,
+                textAlign = TextAlign.Center
             )
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text(
-                        text = difficultyTitle.uppercase(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
-                Surface(
-                    color = ratingColor.copy(alpha = 0.16f),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text(
-                        text = "${ScoreMultiplierBreakdown.formatMultiplier(scoreMultiplier)} ${rating.title.uppercase()}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ratingColor,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
+                ArcadeBadge(text = difficultyTitle.uppercase(), color = MaterialTheme.colorScheme.secondary)
+                ArcadeBadge(
+                    text = "${ScoreMultiplierBreakdown.formatMultiplier(scoreMultiplier)} ${rating.title.uppercase()}",
+                    color = ratingColor
+                )
                 if (poisonCount > 0) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text(
-                            text = if (poisonCount == 1) "☠" else "☠×$poisonCount",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
+                    ArcadeBadge(
+                        text = if (poisonCount == 1) "☠" else "☠×$poisonCount",
+                        color = MaterialTheme.colorScheme.error
+                    )
                 }
             }
             Text(
                 text = controlHint,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
-            Button(
+            Spacer(modifier = Modifier.height(2.dp))
+            ArcadeButton(
                 onClick = onLaunch,
-                modifier = Modifier.testTag("arena_ready_start_button"),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                )
+                cut = 10.dp,
+                lipHeight = 4.dp,
+                showSheen = true,
+                contentPadding = PaddingValues(horizontal = 28.dp, vertical = 10.dp),
+                modifier = Modifier.testTag("arena_ready_start_button")
             ) {
-                Icon(imageVector = Icons.Filled.PlayArrow, contentDescription = null)
+                Icon(imageVector = Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(22.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("ENGAGE SERPENTIS", fontWeight = FontWeight.Bold)
+                Text(
+                    text = "START",
+                    style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 2.sp)
+                )
             }
         }
     }
@@ -835,11 +761,16 @@ private fun PausedOverlayCard(
     onSaveAndExit: () -> Unit,
     onRequestDiscard: () -> Unit
 ) {
-    Card(
+    ArcadePanel(
+        cut = 16.dp,
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+        borderColor = MaterialTheme.colorScheme.secondary,
+        borderWidth = 1.5.dp,
+        showCornerTicks = true,
+        tickColor = MaterialTheme.colorScheme.secondary,
         modifier = Modifier
             .widthIn(max = 340.dp)
             .padding(20.dp)
-            .border(1.5.dp, MaterialTheme.colorScheme.secondary, RoundedCornerShape(24.dp))
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -849,11 +780,7 @@ private fun PausedOverlayCard(
                         event.changes.forEach { it.consume() }
                     } while (event.changes.any { it.pressed })
                 }
-            },
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
-        ),
-        shape = RoundedCornerShape(24.dp)
+            }
     ) {
         Column(
             modifier = Modifier
@@ -865,21 +792,24 @@ private fun PausedOverlayCard(
         ) {
             Text(
                 text = "PAUSED",
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.headlineMedium.copy(letterSpacing = 2.4.sp),
                 color = MaterialTheme.colorScheme.secondary
             )
             val summaryRating = ScoreMultiplierCalculator.ratingForMultiplier(gameState.scoreMultiplier)
             Text(
-                text = "${gameState.mode.title} • ${gameState.difficulty.title} • ${ScoreMultiplierBreakdown.formatMultiplier(gameState.scoreMultiplier)} ${summaryRating.title}",
-                style = MaterialTheme.typography.labelMedium,
+                text = "${gameState.mode.title.uppercase()} • ${gameState.difficulty.title.uppercase()} • ${ScoreMultiplierBreakdown.formatMultiplier(gameState.scoreMultiplier)} ${summaryRating.title.uppercase()}",
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
 
             if (settingsChangedSinceStart) {
-                Surface(
-                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
-                    shape = RoundedCornerShape(10.dp),
+                ArcadePanel(
+                    cut = 6.dp,
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.72f),
+                    borderColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.6f),
+                    showTopHighlight = false,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
@@ -887,45 +817,49 @@ private fun PausedOverlayCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onTertiaryContainer,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
 
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = RoundedCornerShape(14.dp)
+            ArcadePanel(
+                cut = 8.dp,
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                showTopHighlight = false,
+                contentPadding = PaddingValues(vertical = 10.dp, horizontal = 8.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 10.dp, horizontal = 8.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
                     SummaryStatColumn("SCORE", "${gameState.score}")
                     SummaryStatColumn("LEN", "${gameState.snakeLength}")
-                    SummaryStatColumn("COMBO", "${gameState.comboCount}x")
+                    SummaryStatColumn("COMBO", "×${gameState.comboCount}")
                     SummaryStatColumn("BEST", "${gameState.highScoreForMode}")
                 }
             }
 
             Spacer(modifier = Modifier.height(2.dp))
 
-            Button(
+            ArcadeButton(
                 onClick = onResume,
+                cut = 9.dp,
+                lipHeight = 4.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .height(50.dp)
                     .testTag("pause_resume_button")
             ) {
                 Icon(imageVector = Icons.Filled.PlayArrow, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.resume_game), fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.resume_game).uppercase(), style = MaterialTheme.typography.labelLarge)
             }
 
-            OutlinedButton(
+            ArcadeOutlineButton(
                 onClick = onRestart,
+                cut = 9.dp,
+                accentColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.75f),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
@@ -933,11 +867,15 @@ private fun PausedOverlayCard(
             ) {
                 Icon(imageVector = Icons.Filled.Refresh, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(if (settingsChangedSinceStart) "Start New Run" else "Restart Run")
+                Text(
+                    text = if (settingsChangedSinceStart) "START NEW RUN" else "RESTART RUN",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                )
             }
 
-            OutlinedButton(
+            ArcadeOutlineButton(
                 onClick = onSaveAndExit,
+                cut = 9.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
@@ -945,18 +883,14 @@ private fun PausedOverlayCard(
             ) {
                 Icon(imageVector = Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Save & Exit")
+                Text("SAVE & EXIT", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
             }
 
-            OutlinedButton(
+            ArcadeOutlineButton(
                 onClick = onRequestDiscard,
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = MaterialTheme.colorScheme.error
-                ),
-                border = androidx.compose.foundation.BorderStroke(
-                    1.dp,
-                    MaterialTheme.colorScheme.error.copy(alpha = 0.65f)
-                ),
+                cut = 9.dp,
+                accentColor = MaterialTheme.colorScheme.error.copy(alpha = 0.7f),
+                contentColor = MaterialTheme.colorScheme.error,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
@@ -964,7 +898,7 @@ private fun PausedOverlayCard(
             ) {
                 Icon(imageVector = Icons.Filled.DeleteOutline, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Discard & Exit")
+                Text("DISCARD & EXIT", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
             }
         }
     }
@@ -973,6 +907,7 @@ private fun PausedOverlayCard(
 @Composable
 private fun RunSummaryOverlayCard(
     gameState: GameState,
+    reducedMotion: Boolean,
     onPlayAgain: () -> Unit,
     onExit: () -> Unit
 ) {
@@ -989,11 +924,30 @@ private fun RunSummaryOverlayCard(
         else -> stringResource(R.string.game_over_title)
     }
 
-    Card(
+    // Crisp arcade score roll-up on result card (skipped when reducedMotion is enabled)
+    val animatedScore = remember { Animatable(if (reducedMotion) gameState.score.toFloat() else 0f) }
+    LaunchedEffect(gameState.score, reducedMotion) {
+        if (reducedMotion || gameState.score <= 0) {
+            animatedScore.snapTo(gameState.score.toFloat())
+        } else {
+            animatedScore.snapTo(0f)
+            animatedScore.animateTo(
+                targetValue = gameState.score.toFloat(),
+                animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing)
+            )
+        }
+    }
+
+    ArcadePanel(
+        cut = 16.dp,
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+        borderColor = accentColor,
+        borderWidth = 2.dp,
+        showCornerTicks = true,
+        tickColor = accentColor,
         modifier = Modifier
             .widthIn(max = 360.dp)
             .padding(16.dp)
-            .border(2.dp, accentColor, RoundedCornerShape(24.dp))
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -1003,11 +957,7 @@ private fun RunSummaryOverlayCard(
                         event.changes.forEach { it.consume() }
                     } while (event.changes.any { it.pressed })
                 }
-            },
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
-        ),
-        shape = RoundedCornerShape(24.dp)
+            }
     ) {
         Column(
             modifier = Modifier
@@ -1019,7 +969,7 @@ private fun RunSummaryOverlayCard(
         ) {
             Text(
                 text = headerTitle,
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.headlineMedium.copy(letterSpacing = 1.6.sp),
                 color = accentColor,
                 textAlign = TextAlign.Center
             )
@@ -1034,41 +984,26 @@ private fun RunSummaryOverlayCard(
             }
 
             if (gameState.isNewHighScore) {
-                Surface(
-                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                    shape = CircleShape
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.EmojiEvents,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = stringResource(R.string.new_high_score),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.tertiary
-                        )
-                    }
-                }
+                ArcadeBadge(
+                    text = "★ ${stringResource(R.string.new_high_score)}",
+                    color = MaterialTheme.colorScheme.tertiary,
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                    borderColor = MaterialTheme.colorScheme.tertiary,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                )
             }
 
             val summaryRating = ScoreMultiplierCalculator.ratingForMultiplier(gameState.scoreMultiplier)
             Text(
-                text = "${gameState.mode.title} • ${gameState.difficulty.title} • ${ScoreMultiplierBreakdown.formatMultiplier(gameState.scoreMultiplier)} ${summaryRating.title}",
-                style = MaterialTheme.typography.labelMedium,
+                text = "${gameState.mode.title.uppercase()} • ${gameState.difficulty.title.uppercase()} • ${ScoreMultiplierBreakdown.formatMultiplier(gameState.scoreMultiplier)} ${summaryRating.title.uppercase()}",
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
 
             Text(
-                text = "${gameState.score}",
-                style = MaterialTheme.typography.displayMedium,
+                text = "${animatedScore.value.roundToInt()}",
+                style = MaterialTheme.typography.displayLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.Bold
             )
@@ -1080,42 +1015,50 @@ private fun RunSummaryOverlayCard(
                 "${runSeconds}s"
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
+            ArcadePanel(
+                cut = 8.dp,
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                showTopHighlight = false,
+                contentPadding = PaddingValues(vertical = 10.dp, horizontal = 8.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                SummaryStatColumn("APPLES", "${gameState.applesEaten}")
-                SummaryStatColumn("COMBO", "${gameState.maxComboReached}x")
-                SummaryStatColumn("LEN", "${gameState.snakeLength}")
-                SummaryStatColumn("TIME", runTimeText)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    SummaryStatColumn("APPLES", "${gameState.applesEaten}")
+                    SummaryStatColumn("COMBO", "×${gameState.maxComboReached}")
+                    SummaryStatColumn("LEN", "${gameState.snakeLength}")
+                    SummaryStatColumn("TIME", runTimeText)
+                }
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(2.dp))
 
-            Button(
+            ArcadeButton(
                 onClick = onPlayAgain,
+                cut = 10.dp,
+                lipHeight = 4.dp,
+                showSheen = true,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
-                    .testTag("game_over_play_again_button"),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                )
+                    .height(54.dp)
+                    .testTag("game_over_play_again_button")
             ) {
                 Icon(imageVector = Icons.Filled.Refresh, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.restart_game), fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.restart_game).uppercase(), style = MaterialTheme.typography.labelLarge)
             }
 
-            OutlinedButton(
+            ArcadeOutlineButton(
                 onClick = onExit,
+                cut = 10.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
                     .testTag("game_over_exit_button")
             ) {
-                Text(stringResource(R.string.quit_to_menu))
+                Text(stringResource(R.string.quit_to_menu).uppercase(), style = MaterialTheme.typography.labelMedium)
             }
         }
     }
@@ -1132,7 +1075,7 @@ private fun SummaryStatColumn(label: String, value: String) {
         )
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }

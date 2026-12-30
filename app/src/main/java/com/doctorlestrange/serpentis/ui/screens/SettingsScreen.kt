@@ -10,6 +10,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -31,20 +31,10 @@ import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -68,6 +58,12 @@ import com.doctorlestrange.serpentis.model.AppAccent
 import com.doctorlestrange.serpentis.model.AppThemeMode
 import com.doctorlestrange.serpentis.model.ControlScheme
 import com.doctorlestrange.serpentis.model.GameSettings
+import com.doctorlestrange.serpentis.ui.components.ArcadeChip
+import com.doctorlestrange.serpentis.ui.components.ArcadeHeaderBar
+import com.doctorlestrange.serpentis.ui.components.ArcadeOutlineButton
+import com.doctorlestrange.serpentis.ui.components.ArcadePanel
+import com.doctorlestrange.serpentis.ui.components.ArcadeSectionHeader
+import com.doctorlestrange.serpentis.ui.components.ArcadeToggleRow
 import kotlin.math.roundToInt
 
 @Composable
@@ -80,6 +76,7 @@ fun SettingsScreen(
     onSetSwipeSensitivity: (Float) -> Unit,
     onSetSmoothMovement: (Boolean) -> Unit,
     onSetShowGridLines: (Boolean) -> Unit,
+    onSetReducedMotion: (Boolean) -> Unit,
     onSetSoundEnabled: (Boolean) -> Unit,
     onSetHapticsEnabled: (Boolean) -> Unit,
     onTestFeedback: () -> Unit,
@@ -99,43 +96,40 @@ fun SettingsScreen(
     }
     val supportsDynamicColors = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
-    Box(
-        modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        ArcadeHeaderBar(
+            title = "Settings",
+            subtitle = "v${BuildConfig.VERSION_NAME} • Controls, Display & Audio",
+            onBack = onBack,
+            backTestTag = "settings_back_button"
+        )
+
         Column(
             modifier = Modifier
+                .weight(1f)
                 .widthIn(max = 640.dp)
-                .fillMaxSize()
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 0. App Appearance & Device Theme Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                ),
-                shape = RoundedCornerShape(18.dp)
+            // 1. Appearance & Device Theme
+            ArcadePanel(
+                cut = 12.dp,
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                contentPadding = PaddingValues(16.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Filled.ColorLens,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "APP THEME & ACCENT COLORS",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ArcadeSectionHeader(
+                        title = "App Theme & Accents",
+                        icon = Icons.Filled.ColorLens
+                    )
 
                     Row(
                         modifier = Modifier
@@ -144,22 +138,16 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         AppThemeMode.entries.forEach { mode ->
-                            FilterChip(
+                            ArcadeChip(
+                                label = mode.title,
                                 selected = settings.appThemeMode == mode,
                                 onClick = { onSelectAppThemeMode(mode) },
-                                label = {
-                                    Text(
-                                        text = mode.title,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                },
                                 modifier = Modifier.testTag("settings_theme_${mode.name.lowercase()}")
                             )
                         }
                     }
 
-                    SettingsToggleRow(
+                    ArcadeToggleRow(
                         title = "Follow Device Theme Colors",
                         subtitle = if (supportsDynamicColors) {
                             "Match Material You dynamic colors from your device wallpaper"
@@ -230,48 +218,32 @@ fun SettingsScreen(
                 }
             }
 
-            // 1. Control Scheme Picker
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Gamepad,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = "ERGONOMIC CONTROL SCHEME",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+            // 2. Control Scheme Picker
+            ArcadeSectionHeader(
+                title = "Ergonomic Control Scheme",
+                icon = Icons.Filled.Gamepad
+            )
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 ControlScheme.entries.forEach { scheme ->
                     val selected = settings.controlScheme == scheme
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .border(
-                                width = if (selected) 2.dp else 1.dp,
-                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                                shape = RoundedCornerShape(16.dp)
-                            )
-                            .clickable { onSelectControlScheme(scheme) }
-                            .testTag("control_scheme_${scheme.name.lowercase()}"),
-                        color = if (selected) {
+                    ArcadePanel(
+                        cut = 10.dp,
+                        containerColor = if (selected) {
                             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
                         } else {
                             MaterialTheme.colorScheme.surfaceVariant
                         },
-                        shape = RoundedCornerShape(16.dp)
+                        borderColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
+                        borderWidth = if (selected) 2.dp else 1.dp,
+                        contentPadding = PaddingValues(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelectControlScheme(scheme) }
+                            .testTag("control_scheme_${scheme.name.lowercase()}")
                     ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -303,39 +275,26 @@ fun SettingsScreen(
                 }
             }
 
-            // 2. Engine & Visual Calibration
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                ),
-                shape = RoundedCornerShape(18.dp)
+            // 3. Display, Input & Motion Calibration
+            ArcadePanel(
+                cut = 12.dp,
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                contentPadding = PaddingValues(16.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Filled.Tune,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "DISPLAY & INPUT CALIBRATION",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ArcadeSectionHeader(
+                        title = "Display & Input Calibration",
+                        icon = Icons.Filled.Tune,
+                        accentColor = MaterialTheme.colorScheme.secondary
+                    )
 
                     Text(
-                        text = "Difficulty rules (speed scaling, poison, food, power-ups, play area) live in Arcade → Customize.",
+                        text = "Difficulty rules (speed scaling, poison, food, power-ups, play area) live on the Title Screen under Rules / Customize.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    // Swipe threshold slider
                     Column {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -366,7 +325,7 @@ fun SettingsScreen(
                         )
                     }
 
-                    SettingsToggleRow(
+                    ArcadeToggleRow(
                         title = "Smooth Native-Hz Interpolation",
                         subtitle = "Uncapped VSYNC-locked motion synced to your display's full refresh rate (60–165Hz+)",
                         checked = settings.smoothMovement,
@@ -374,43 +333,39 @@ fun SettingsScreen(
                         onCheckedChange = onSetSmoothMovement
                     )
 
-                    SettingsToggleRow(
+                    ArcadeToggleRow(
                         title = "Show Tactical Grid Lines",
                         subtitle = "Display cell coordinate grid inside the arena",
                         checked = settings.showGridLines,
                         testTag = "toggle_grid_lines",
                         onCheckedChange = onSetShowGridLines
                     )
+
+                    ArcadeToggleRow(
+                        title = "Reduced Motion / Disable Shake",
+                        subtitle = "Turns off micro screen-shake, edge flashes, score roll-up, and ambient Home demo motion",
+                        checked = settings.reducedMotion,
+                        testTag = "toggle_reduced_motion",
+                        onCheckedChange = onSetReducedMotion
+                    )
                 }
             }
 
-            // 3. Audio & Haptics Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                ),
-                shape = RoundedCornerShape(18.dp)
+            // 4. Audio & Haptics
+            ArcadePanel(
+                cut = 12.dp,
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                contentPadding = PaddingValues(16.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.tertiary
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "SYNTHESIZED AUDIO & HAPTICS",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ArcadeSectionHeader(
+                        title = "Synthesized Audio & Haptics",
+                        icon = Icons.AutoMirrored.Filled.VolumeUp,
+                        accentColor = MaterialTheme.colorScheme.tertiary
+                    )
 
-                    SettingsToggleRow(
+                    ArcadeToggleRow(
                         title = "Arcade Chiptune Sound Effects",
                         subtitle = "Real-time synthesized waveform audio on bites, warps, and combos",
                         checked = settings.soundEnabled,
@@ -418,7 +373,7 @@ fun SettingsScreen(
                         onCheckedChange = onSetSoundEnabled
                     )
 
-                    SettingsToggleRow(
+                    ArcadeToggleRow(
                         title = "Tactile Haptic Vibration",
                         subtitle = "Crisp physical pulse feedback on turns and orb pickups",
                         checked = settings.hapticsEnabled,
@@ -426,31 +381,32 @@ fun SettingsScreen(
                         onCheckedChange = onSetHapticsEnabled
                     )
 
-                    OutlinedButton(
+                    ArcadeOutlineButton(
                         onClick = onTestFeedback,
+                        cut = 8.dp,
+                        accentColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.7f),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
-                            .testTag("test_audio_haptics_button"),
-                        shape = RoundedCornerShape(12.dp)
+                            .testTag("test_audio_haptics_button")
                     ) {
-                        Text("TEST SOUND & HAPTIC PULSE")
+                        Text("TEST SOUND & HAPTIC PULSE", style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
 
-            // 4. Reset Defaults
-            OutlinedButton(
+            // 5. Reset Defaults
+            ArcadeOutlineButton(
                 onClick = { showResetDialog = true },
+                cut = 9.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
-                    .testTag("reset_settings_button"),
-                shape = RoundedCornerShape(14.dp)
+                    .testTag("reset_settings_button")
             ) {
                 Icon(imageVector = Icons.Filled.RestartAlt, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.reset_defaults))
+                Text(stringResource(R.string.reset_defaults).uppercase(), style = MaterialTheme.typography.labelMedium)
             }
 
             Text(
@@ -460,72 +416,22 @@ fun SettingsScreen(
                 modifier = Modifier.align(Alignment.CenterHorizontally)
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(14.dp))
         }
     }
 
     if (showResetDialog) {
-        AlertDialog(
-            onDismissRequest = { showResetDialog = false },
-            title = { Text("Reset All Settings?") },
-            text = {
-                Text("Restores themes, controls, audio, haptics, and grid options to defaults. Your Records and Achievements are kept.")
+        ArcadeConfirmDialog(
+            title = "Reset All Settings?",
+            message = "Restores themes, controls, audio, haptics, reduced motion, and grid options to defaults. Your Records and Achievements are kept.",
+            confirmLabel = "RESET",
+            isDestructive = true,
+            confirmTestTag = "confirm_reset_settings_button",
+            onConfirm = {
+                showResetDialog = false
+                onResetDefaults()
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showResetDialog = false
-                        onResetDefaults()
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
-                    ),
-                    modifier = Modifier.testTag("confirm_reset_settings_button")
-                ) {
-                    Text("Reset")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showResetDialog = false }) {
-                    Text("Cancel")
-                }
-            }
-        )
-    }
-}
-
-@Composable
-private fun SettingsToggleRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    testTag: String,
-    onCheckedChange: (Boolean) -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.Medium
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            modifier = Modifier.testTag(testTag)
+            onDismiss = { showResetDialog = false }
         )
     }
 }

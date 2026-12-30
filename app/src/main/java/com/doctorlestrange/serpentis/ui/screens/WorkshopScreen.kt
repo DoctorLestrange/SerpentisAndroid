@@ -10,6 +10,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -29,11 +29,8 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Wallpaper
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +42,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
@@ -56,6 +54,10 @@ import com.doctorlestrange.serpentis.model.AppThemeMode
 import com.doctorlestrange.serpentis.model.ArenaTheme
 import com.doctorlestrange.serpentis.model.GameSettings
 import com.doctorlestrange.serpentis.model.SnakeSkin
+import com.doctorlestrange.serpentis.ui.components.ArcadeHeaderBar
+import com.doctorlestrange.serpentis.ui.components.ArcadePanel
+import com.doctorlestrange.serpentis.ui.components.ArcadeSectionHeader
+import com.doctorlestrange.serpentis.ui.components.rememberChamferShape
 import com.doctorlestrange.serpentis.ui.theme.AmoledBlack
 import com.doctorlestrange.serpentis.ui.theme.AmoledCard
 import com.doctorlestrange.serpentis.ui.theme.GraphiteCard
@@ -86,30 +88,39 @@ fun WorkshopScreen(
     }
     val supportsDynamicColors = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
-    Box(
-        modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        ArcadeHeaderBar(
+            title = "Workshop",
+            subtitle = "${settings.snakeSkin.title} × ${settings.arenaTheme.title}",
+            onBack = onBack,
+            backTestTag = "workshop_back_button"
+        )
+
         Column(
             modifier = Modifier
+                .weight(1f)
                 .widthIn(max = 640.dp)
-                .fillMaxSize()
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            // 1. Live Interactive Preview Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                )
+            // 1. Live Sculpted Arena Preview
+            ArcadePanel(
+                cut = 14.dp,
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                showCornerTicks = true,
+                tickColor = MaterialTheme.colorScheme.primary,
+                contentPadding = PaddingValues(14.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -122,28 +133,27 @@ fun WorkshopScreen(
                         )
                         Text(
                             text = "${settings.snakeSkin.title} × ${settings.arenaTheme.title}",
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-
                     LiveSkinArenaPreview(
                         skin = settings.snakeSkin,
                         arenaTheme = settings.arenaTheme,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(110.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .height(116.dp)
+                            .clip(rememberChamferShape(8.dp))
                     )
                 }
             }
 
-            // 2. App Theme & Accent Studio
-            SectionHeader(
+            // 2. App Interface Theme Studio
+            ArcadeSectionHeader(
+                title = "App Interface Theme",
                 icon = Icons.Filled.ColorLens,
-                title = "APP INTERFACE THEME",
                 subtitle = "Dark Graphite, Midnight Cyber, AMOLED Black, Soft Light, or match device"
             )
 
@@ -168,32 +178,27 @@ fun WorkshopScreen(
                 }
             }
 
-            // Follow Device Wallpaper Colors (Material You)
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .border(
-                        width = if (settings.useDynamicColors) 2.dp else 1.dp,
-                        color = if (settings.useDynamicColors) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.outline
-                        },
-                        shape = RoundedCornerShape(16.dp)
-                    )
-                    .clickable { onSetUseDynamicColors(!settings.useDynamicColors) },
-                color = if (settings.useDynamicColors) {
+            // Material You Dynamic Colors toggle
+            ArcadePanel(
+                cut = 10.dp,
+                containerColor = if (settings.useDynamicColors) {
                     MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
                 } else {
                     MaterialTheme.colorScheme.surfaceVariant
                 },
-                shape = RoundedCornerShape(16.dp)
+                borderColor = if (settings.useDynamicColors) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
+                },
+                borderWidth = if (settings.useDynamicColors) 1.5.dp else 1.dp,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onSetUseDynamicColors(!settings.useDynamicColors) }
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -245,8 +250,7 @@ fun WorkshopScreen(
                     Text(
                         text = "CUSTOM ACCENT COLORS",
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.secondary,
-                        fontWeight = FontWeight.Bold
+                        color = MaterialTheme.colorScheme.secondary
                     )
                     if (settings.useDynamicColors && supportsDynamicColors) {
                         Text(
@@ -276,9 +280,9 @@ fun WorkshopScreen(
             }
 
             // 3. Play Arena Themes Section
-            SectionHeader(
+            ArcadeSectionHeader(
+                title = "Play Arena Themes",
                 icon = Icons.Filled.Wallpaper,
-                title = "PLAY ARENA THEMES",
                 subtitle = "Applied separately — includes AMOLED Black, Soft Paper, Graphite, Cyber & Retro LCD"
             )
 
@@ -303,10 +307,10 @@ fun WorkshopScreen(
                 }
             }
 
-            // 4. Serpentis Skins Section
-            SectionHeader(
+            // 4. Serpentis Chassis Skins
+            ArcadeSectionHeader(
+                title = "Serpentis Chassis Skins",
                 icon = Icons.Filled.Palette,
-                title = "SERPENTIS CHASSIS SKINS",
                 subtitle = "Customize head, scales gradient, and aura glow"
             )
 
@@ -329,12 +333,12 @@ fun WorkshopScreen(
             }
 
             Text(
-                text = "Looking for play area, board size, or gameplay difficulty options? Open Arcade → Customize.",
+                text = "Looking for play area, board size, or difficulty rules? Open Rules / Customize on the Title Screen.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(14.dp))
         }
     }
 }
@@ -354,27 +358,21 @@ private fun AppThemeModeCard(
         AppThemeMode.SYSTEM -> GraphiteDeep to PaperBg
     }
 
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .border(
-                width = if (selected) 2.dp else 1.dp,
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                shape = RoundedCornerShape(16.dp)
-            )
-            .clickable(onClick = onClick)
-            .testTag("app_theme_${mode.name.lowercase()}"),
-        color = if (selected) {
+    ArcadePanel(
+        cut = 10.dp,
+        containerColor = if (selected) {
             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
         } else {
             MaterialTheme.colorScheme.surfaceVariant
         },
-        shape = RoundedCornerShape(16.dp)
+        borderColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
+        borderWidth = if (selected) 2.dp else 1.dp,
+        contentPadding = PaddingValues(14.dp),
+        modifier = modifier
+            .clickable(onClick = onClick)
+            .testTag("app_theme_${mode.name.lowercase()}")
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -389,7 +387,7 @@ private fun AppThemeModeCard(
                         imageVector = Icons.Filled.CheckCircle,
                         contentDescription = "Selected",
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
@@ -426,27 +424,22 @@ private fun AccentOptionCard(
     val secondaryColor = if (isDark) accent.darkSecondary else accent.lightSecondary
     val tertiaryColor = if (isDark) accent.darkTertiary else accent.lightTertiary
 
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .border(
-                width = if (selected) 2.dp else 1.dp,
-                color = if (selected) primaryColor else MaterialTheme.colorScheme.outline,
-                shape = RoundedCornerShape(14.dp)
-            )
-            .clickable(onClick = onClick)
-            .testTag("accent_card_${accent.name.lowercase()}"),
-        color = if (selected) {
+    ArcadePanel(
+        cut = 8.dp,
+        containerColor = if (selected) {
             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
         } else {
             MaterialTheme.colorScheme.surfaceVariant
         },
-        shape = RoundedCornerShape(14.dp)
+        borderColor = if (selected) primaryColor else MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
+        borderWidth = if (selected) 2.dp else 1.dp,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        modifier = modifier
+            .clickable(onClick = onClick)
+            .testTag("accent_card_${accent.name.lowercase()}")
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -461,9 +454,8 @@ private fun AccentOptionCard(
                 }
                 Text(
                     text = accent.title,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -487,10 +479,10 @@ private fun LiveSkinArenaPreview(
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier = modifier) {
-        drawRoundRect(
+        val isPureBlack = arenaTheme == ArenaTheme.AMOLED_PURE_BLACK
+        drawRect(
             brush = Brush.verticalGradient(listOf(arenaTheme.boardBgStart, arenaTheme.boardBgEnd)),
-            size = size,
-            cornerRadius = CornerRadius(24f, 24f)
+            size = size
         )
 
         val cols = 12
@@ -499,79 +491,117 @@ private fun LiveSkinArenaPreview(
         val cellH = size.height / rows
         val cellMin = minOf(cellW, cellH)
 
-        for (x in 1 until cols) {
-            drawLine(
-                color = arenaTheme.gridLineColor.copy(alpha = 0.55f),
-                start = Offset(x * cellW, 0f),
-                end = Offset(x * cellW, size.height),
-                strokeWidth = 1.5f
-            )
-        }
-        for (y in 1 until rows) {
-            drawLine(
-                color = arenaTheme.gridLineColor.copy(alpha = 0.55f),
-                start = Offset(0f, y * cellH),
-                end = Offset(size.width, y * cellH),
-                strokeWidth = 1.5f
-            )
+        if (!isPureBlack && !arenaTheme.isRetroLcd) {
+            val checkerColor = if (arenaTheme.isLightBoard) Color.Black.copy(alpha = 0.03f) else Color.White.copy(alpha = 0.025f)
+            for (x in 0 until cols) {
+                for (y in 0 until rows) {
+                    if ((x + y) % 2 == 0) {
+                        drawRect(checkerColor, Offset(x * cellW, y * cellH), Size(cellW, cellH))
+                    }
+                }
+            }
         }
 
-        // Draw preview snake of 6 segments
+        for (x in 1 until cols) {
+            drawLine(arenaTheme.gridLineColor.copy(alpha = 0.50f), Offset(x * cellW, 0f), Offset(x * cellW, size.height), strokeWidth = 1.2f)
+        }
+        for (y in 1 until rows) {
+            drawLine(arenaTheme.gridLineColor.copy(alpha = 0.50f), Offset(0f, y * cellH), Offset(size.width, y * cellH), strokeWidth = 1.2f)
+        }
+
         val segCount = 6
+        val corner = CornerRadius(cellMin * 0.28f, cellMin * 0.28f)
+        // Contact shadow
+        if (!arenaTheme.isRetroLcd && !isPureBlack) {
+            for (i in (segCount - 1) downTo 0) {
+                val gx = 7 - i
+                drawRoundRect(
+                    color = Color.Black.copy(alpha = 0.28f),
+                    topLeft = Offset(gx * cellW + cellW * 0.08f + cellMin * 0.06f, 1.5f * cellH + cellH * 0.08f + cellMin * 0.09f),
+                    size = Size(cellW * 0.84f, cellH * 0.84f),
+                    cornerRadius = corner
+                )
+            }
+        }
+
+        // Forked tongue preview
+        if (!arenaTheme.isRetroLcd) {
+            val hx = 7.5f * cellW
+            val hy = 2f * cellH
+            val base = Offset(hx + cellMin * 0.42f, hy)
+            val mid = Offset(base.x + cellMin * 0.26f, hy)
+            drawLine(Color(0xFFFF2A6D), base, mid, strokeWidth = 2.5f, cap = StrokeCap.Round)
+            drawLine(Color(0xFFFF2A6D), mid, Offset(mid.x + cellMin * 0.14f, hy - cellMin * 0.10f), strokeWidth = 2f, cap = StrokeCap.Round)
+            drawLine(Color(0xFFFF2A6D), mid, Offset(mid.x + cellMin * 0.14f, hy + cellMin * 0.10f), strokeWidth = 2f, cap = StrokeCap.Round)
+        }
+
+        // Sculpted preview serpent with dorsal highlights & tapered tail
         for (i in (segCount - 1) downTo 0) {
             val gx = 7 - i
-            val gy = 2
             val isHead = (i == 0)
+            val tailOff = segCount - 1 - i
             val t = i.toFloat() / (segCount - 1).toFloat()
             val c = when {
                 arenaTheme.isRetroLcd -> Color(0xFF0F380F)
                 isHead -> skin.headColor
                 else -> lerp(skin.bodyStartColor, skin.bodyEndColor, t)
             }
-            val topLeft = Offset(gx * cellW + cellW * 0.08f, (gy - 0.5f) * cellH + cellH * 0.08f)
-            val segSize = Size(cellW * 0.84f, cellH * 0.84f)
-            drawRoundRect(
-                color = c,
-                topLeft = topLeft,
-                size = segSize,
-                cornerRadius = CornerRadius(cellMin * 0.28f, cellMin * 0.28f)
-            )
+            val inset = when {
+                isHead -> 0.04f
+                tailOff == 0 -> 0.22f
+                tailOff == 1 -> 0.14f
+                else -> 0.09f
+            }
+            val topLeft = Offset((gx + inset) * cellW, (1.5f + inset) * cellH)
+            val segSize = Size(cellW * (1f - inset * 2f), cellH * (1f - inset * 2f))
+            if (isHead && !arenaTheme.isRetroLcd) {
+                drawCircle(skin.glowColor.copy(alpha = 0.26f), cellMin * 0.62f, Offset((gx + 0.5f) * cellW, 2f * cellH))
+            }
+            drawRoundRect(c, topLeft, segSize, corner)
+            if (!arenaTheme.isRetroLcd && !isHead && i % 2 == 0 && tailOff > 0) {
+                drawCircle(Color.White.copy(alpha = 0.22f), cellMin * 0.10f, Offset((gx + 0.5f) * cellW, 2f * cellH))
+            }
             if (isHead) {
                 val eyeColor = if (arenaTheme.isRetroLcd) arenaTheme.boardBgStart else skin.eyeColor
                 val cx = (gx + 0.5f) * cellW
                 val cy = 2f * cellH
-                drawCircle(
-                    color = eyeColor,
-                    radius = (cellMin * 0.09f).coerceAtLeast(2f),
-                    center = Offset(cx + cellMin * 0.16f, cy - cellMin * 0.16f)
-                )
-                drawCircle(
-                    color = eyeColor,
-                    radius = (cellMin * 0.09f).coerceAtLeast(2f),
-                    center = Offset(cx + cellMin * 0.16f, cy + cellMin * 0.16f)
-                )
+                val e1 = Offset(cx + cellMin * 0.16f, cy - cellMin * 0.17f)
+                val e2 = Offset(cx + cellMin * 0.16f, cy + cellMin * 0.17f)
+                val er = (cellMin * 0.10f).coerceAtLeast(2.2f)
+                drawCircle(eyeColor, er, e1)
+                drawCircle(eyeColor, er, e2)
+                if (!arenaTheme.isRetroLcd) {
+                    drawCircle(Color.White.copy(alpha = 0.85f), er * 0.36f, e1 + Offset(-er * 0.2f, -er * 0.2f))
+                    drawCircle(Color.White.copy(alpha = 0.85f), er * 0.36f, e2 + Offset(-er * 0.2f, -er * 0.2f))
+                }
             }
         }
 
-        // Preview apple orb
+        // Juicy apple preview with leaf spark
         val orbCenter = Offset(9.5f * cellW, 2f * cellH)
         val orbColor = when {
             arenaTheme.isRetroLcd -> Color(0xFF0F380F)
             arenaTheme.isLightBoard -> Color(0xFFD91E48)
             else -> Color(0xFFFF2A6D)
         }
-        drawCircle(
-            color = orbColor,
-            radius = cellMin * 0.34f,
-            center = orbCenter
-        )
+        if (!arenaTheme.isRetroLcd) {
+            drawCircle(orbColor.copy(alpha = 0.26f), cellMin * 0.52f, orbCenter)
+        }
+        val r = cellMin * 0.34f
+        drawCircle(orbColor, r, orbCenter)
+        if (!arenaTheme.isRetroLcd) {
+            drawCircle(Color.White.copy(alpha = 0.78f), r * 0.30f, Offset(orbCenter.x - r * 0.32f, orbCenter.y - r * 0.30f))
+            drawLine(
+                color = if (arenaTheme.isLightBoard) Color(0xFF059669) else Color(0xFF34D399),
+                start = Offset(orbCenter.x, orbCenter.y - r * 0.85f),
+                end = Offset(orbCenter.x + r * 0.42f, orbCenter.y - r * 1.25f),
+                strokeWidth = 3f,
+                cap = StrokeCap.Round
+            )
+        }
 
-        drawRoundRect(
-            color = arenaTheme.wallColor,
-            size = size,
-            cornerRadius = CornerRadius(24f, 24f),
-            style = Stroke(width = 4f)
-        )
+        // Double border frame
+        drawRect(arenaTheme.wallColor, size = size, style = Stroke(width = 4f))
     }
 }
 
@@ -582,27 +612,21 @@ private fun SkinOptionCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .border(
-                width = if (selected) 2.dp else 1.dp,
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                shape = RoundedCornerShape(16.dp)
-            )
-            .clickable(onClick = onClick)
-            .testTag("skin_card_${skin.name.lowercase()}"),
-        color = if (selected) {
+    ArcadePanel(
+        cut = 10.dp,
+        containerColor = if (selected) {
             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
         } else {
             MaterialTheme.colorScheme.surfaceVariant
         },
-        shape = RoundedCornerShape(16.dp)
+        borderColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
+        borderWidth = if (selected) 2.dp else 1.dp,
+        contentPadding = PaddingValues(14.dp),
+        modifier = modifier
+            .clickable(onClick = onClick)
+            .testTag("skin_card_${skin.name.lowercase()}")
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -618,7 +642,7 @@ private fun SkinOptionCard(
                         imageVector = Icons.Filled.CheckCircle,
                         contentDescription = "Selected",
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
@@ -646,27 +670,21 @@ private fun ArenaThemeCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .border(
-                width = if (selected) 2.dp else 1.dp,
-                color = if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outline,
-                shape = RoundedCornerShape(16.dp)
-            )
-            .clickable(onClick = onClick)
-            .testTag("theme_card_${theme.name.lowercase()}"),
-        color = if (selected) {
+    ArcadePanel(
+        cut = 10.dp,
+        containerColor = if (selected) {
             MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
         } else {
             MaterialTheme.colorScheme.surfaceVariant
         },
-        shape = RoundedCornerShape(16.dp)
+        borderColor = if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
+        borderWidth = if (selected) 2.dp else 1.dp,
+        contentPadding = PaddingValues(14.dp),
+        modifier = modifier
+            .clickable(onClick = onClick)
+            .testTag("theme_card_${theme.name.lowercase()}")
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -682,7 +700,7 @@ private fun ArenaThemeCard(
                         imageVector = Icons.Filled.CheckCircle,
                         contentDescription = "Selected",
                         tint = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
@@ -719,36 +737,4 @@ private fun SwatchCircle(color: Color) {
             .background(color)
             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f), CircleShape)
     )
-}
-
-@Composable
-private fun SectionHeader(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    subtitle: String
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(22.dp)
-        )
-        Column {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
 }
