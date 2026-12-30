@@ -15,10 +15,15 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -95,6 +100,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SerpentisApp(
     viewModel: GameViewModel = rememberDefaultGameViewModel()
@@ -104,6 +110,7 @@ fun SerpentisApp(
     val previewGridDimensions by viewModel.previewGridDimensions.collectAsStateWithLifecycle()
     val careerStats by viewModel.careerStats.collectAsStateWithLifecycle()
     val savedGame by viewModel.savedGame.collectAsStateWithLifecycle()
+    val density = LocalDensity.current
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -155,8 +162,12 @@ fun SerpentisApp(
                                     viewModel.onDirectionInput(Direction.RIGHT)
                                     true
                                 }
-                                Key.Spacebar, Key.P, Key.Escape -> {
+                                Key.Spacebar, Key.P -> {
                                     viewModel.togglePauseResume()
+                                    true
+                                }
+                                Key.Escape -> {
+                                    viewModel.handleArenaEscape()
                                     true
                                 }
                                 else -> false
@@ -172,6 +183,7 @@ fun SerpentisApp(
                     }
                 }
         ) {
+            val stableInsets = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
             AnimatedContent(
                 targetState = currentDestination,
                 transitionSpec = {
@@ -185,7 +197,10 @@ fun SerpentisApp(
                 label = "serpentis_screen_transition",
                 modifier = Modifier
                     .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .windowInsetsPadding(stableInsets)
+                    .onSizeChanged { size ->
+                        viewModel.onViewportSizeChanged(size.width, size.height, density.density)
+                    }
             ) { destination ->
                 when (destination) {
                     AppDestination.HOME -> HomeScreen(
@@ -213,7 +228,8 @@ fun SerpentisApp(
                     )
                     AppDestination.ARENA -> ArenaRoute(
                         viewModel = viewModel,
-                        settings = settings
+                        settings = settings,
+                        previewGridDimensions = previewGridDimensions
                     )
                     AppDestination.WORKSHOP -> WorkshopScreen(
                         settings = settings,
@@ -254,12 +270,14 @@ fun SerpentisApp(
 @Composable
 private fun ArenaRoute(
     viewModel: GameViewModel,
-    settings: GameSettings
+    settings: GameSettings,
+    previewGridDimensions: Pair<Int, Int>
 ) {
-    // Isolate per-tick gameState, tickClock, and fxEvents here so root app never recomposes during gameplay
+    // Isolate per-tick gameState, tickClock, fxEvents, and runSessionId here so root app never recomposes during gameplay
     val gameState by viewModel.gameState.collectAsStateWithLifecycle()
     val tickClock by viewModel.tickClock.collectAsStateWithLifecycle()
     val fxEvent by viewModel.fxEvents.collectAsStateWithLifecycle()
+    val runSessionId by viewModel.runSessionId.collectAsStateWithLifecycle()
 
     // Enter sticky immersive mode strictly during active gameplay so the arena feels truly full-screen
     val view = LocalView.current
@@ -282,8 +300,10 @@ private fun ArenaRoute(
     ArenaScreen(
         gameState = gameState,
         settings = settings,
+        previewGridDimensions = previewGridDimensions,
         tickClock = tickClock,
         fxEvent = fxEvent,
+        runSessionId = runSessionId,
         onDirectionInput = viewModel::onDirectionInput,
         onRelativeTurnInput = viewModel::onRelativeTurnInput,
         onStartOrResume = viewModel::startOrResumeGame,

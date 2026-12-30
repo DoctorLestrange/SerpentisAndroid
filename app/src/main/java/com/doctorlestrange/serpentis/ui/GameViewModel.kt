@@ -97,8 +97,15 @@ class GameViewModel(
     private val _currentDestination = MutableStateFlow(AppDestination.HOME)
     val currentDestination: StateFlow<AppDestination> = _currentDestination.asStateFlow()
 
-    private var lastMeasuredAreaWidthPx: Int = 0
-    private var lastMeasuredAreaHeightPx: Int = 0
+    private data class PlayAreaKey(
+        val controlScheme: ControlScheme,
+        val isLandscape: Boolean
+    )
+
+    private var viewportWidthPx: Int = 0
+    private var viewportHeightPx: Int = 0
+    private var viewportDensity: Float = 2.75f
+    private val measuredPlayAreaByKey = mutableMapOf<PlayAreaKey, Pair<Int, Int>>()
 
     private val _previewGridDimensions = MutableStateFlow(
         resolveTargetGridDimensions(repository.settingsFlow.value)
@@ -115,6 +122,9 @@ class GameViewModel(
 
     private val _fxEvents = MutableStateFlow<BoardFxEvent?>(null)
     val fxEvents: StateFlow<BoardFxEvent?> = _fxEvents.asStateFlow()
+
+    private val _runSessionId = MutableStateFlow(1L)
+    val runSessionId: StateFlow<Long> = _runSessionId.asStateFlow()
 
     private var fxSequence: Long = 0L
     private var tickSequence: Long = 0L
@@ -137,15 +147,53 @@ class GameViewModel(
         }
     }
 
-    private fun resolveTargetGridDimensions(s: GameSettings): Pair<Int, Int> {
+    private fun currentPlayAreaKey(s: GameSettings, isLandscapeOverride: Boolean? = null): PlayAreaKey {
+        val isLandscape = isLandscapeOverride ?: (viewportWidthPx > viewportHeightPx && viewportHeightPx > 0)
+        return PlayAreaKey(s.controlScheme, isLandscape)
+    }
+
+    private fun estimatePlayAreaPx(s: GameSettings): Pair<Int, Int> {
+        if (viewportWidthPx <= 0 || viewportHeightPx <= 0) return 0 to 0
+        val d = viewportDensity.coerceAtLeast(1f)
+        // Mirrors constant ArenaScreen padding (6dp H, 4dp V), HUD (73dp), swipe Column top (2dp), and controls height
+        val controlBarDp = when (s.controlScheme) {
+            ControlScheme.SWIPE_ONLY -> 0f
+            ControlScheme.DPAD -> 188f
+            ControlScheme.SPLIT_BUTTONS -> 136f
+            ControlScheme.RELATIVE_STEER -> 92f
+        }
+        val reservedWidthPx = (12f * d).toInt()
+        val reservedHeightPx = ((8f + 73f + 2f + controlBarDp) * d).toInt()
+        val availW = (viewportWidthPx - reservedWidthPx).coerceAtLeast(1)
+        val availH = (viewportHeightPx - reservedHeightPx).coerceAtLeast(1)
+        return availW to availH
+    }
+
+    private fun resolveTargetGridDimensions(
+        s: GameSettings,
+        isLandscapeOverride: Boolean? = null
+    ): Pair<Int, Int> {
         return if (s.fullAreaGrid) {
+            val key = currentPlayAreaKey(s, isLandscapeOverride)
+            val measured = measuredPlayAreaByKey[key] ?: estimatePlayAreaPx(s)
             SnakeGameEngine.computeFullAreaDimensions(
                 baseBoardSize = s.boardSize,
-                areaWidthPx = lastMeasuredAreaWidthPx,
-                areaHeightPx = lastMeasuredAreaHeightPx
+                areaWidthPx = measured.first,
+                areaHeightPx = measured.second
             )
         } else {
             s.boardSize.columns to s.boardSize.rows
+        }
+    }
+
+    fun onViewportSizeChanged(widthPx: Int, heightPx: Int, density: Float) {
+        if (widthPx <= 0 || heightPx <= 0) return
+        val changed = (widthPx != viewportWidthPx || heightPx != viewportHeightPx || density != viewportDensity)
+        viewportWidthPx = widthPx
+        viewportHeightPx = heightPx
+        viewportDensity = density.coerceAtLeast(1f)
+        if (changed) {
+            refreshReadyArenaIfIdle(settings.value)
         }
     }
 
@@ -164,25 +212,32 @@ class GameViewModel(
 
     fun onPlayAreaSizeChanged(widthPx: Int, heightPx: Int) {
         if (widthPx <= 0 || heightPx <= 0) return
-        val prevW = lastMeasuredAreaWidthPx
-        val prevH = lastMeasuredAreaHeightPx
-        val changed = (widthPx != prevW || heightPx != prevH)
-        lastMeasuredAreaWidthPx = widthPx
-        lastMeasuredAreaHeightPx = heightPx
-
-        if (changed) {
-            _previewGridDimensions.value = resolveTargetGridDimensions(settings.value)
+        val currentSettings = settings.value
+        val isLandscape = if (viewportWidthPx > 0 && viewportHeightPx > 0) {
+            viewportWidthPx > viewportHeightPx
+        } else {
+            widthPx > heightPx
         }
+        val key = currentPlayAreaKey(currentSettings, isLandscapeOverride = isLandscape)
+        val prevMeasured = measuredPlayAreaByKey[key]
+        val changed = prevMeasured == null || prevMeasured.first != widthPx || prevMeasured.second != heightPx
         if (!changed) return
 
+        measuredPlayAreaByKey[key] = widthPx to heightPx
+        val prevW = prevMeasured?.first ?: 0
+        val prevH = prevMeasured?.second ?: 0
+
+        _previewGridDimensions.value = resolveTargetGridDimensions(currentSettings, isLandscapeOverride = isLandscape)
+
         val current = _gameState.value
-        val isOrientationFlip = prevW > 0 && prevH > 0 && (widthPx > heightPx) != (prevW > prevH)
-        if (current.status == GameStatus.READY && settings.value.fullAreaGrid) {
-            val (targetCols, targetRows) = resolveTargetGridDimensions(settings.value)
+        val runIsLandscape = current.boardWidth > current.boardHeight
+        val isOrientationFlip = (widthPx > heightPx) != runIsLandscape
+        if (current.status == GameStatus.READY && currentSettings.fullAreaGrid) {
+            val (targetCols, targetRows) = resolveTargetGridDimensions(currentSettings, isLandscapeOverride = isLandscape)
             if (current.boardWidth != targetCols || current.boardHeight != targetRows) {
                 val resized = engine.resizeBoardPreservingState(
                     state = current.copy(queuedDirections = pendingTurnQueue),
-                    settings = settings.value,
+                    settings = currentSettings,
                     newWidth = targetCols,
                     newHeight = targetRows
                 )
@@ -204,7 +259,7 @@ class GameViewModel(
             if (current.boardWidth != targetCols || current.boardHeight != targetRows) {
                 val resized = engine.resizeBoardPreservingState(
                     state = current.copy(queuedDirections = pendingTurnQueue),
-                    settings = settings.value,
+                    settings = currentSettings,
                     newWidth = targetCols,
                     newHeight = targetRows
                 )
@@ -252,6 +307,8 @@ class GameViewModel(
         _previewGridDimensions.value = resolveTargetGridDimensions(updatedSettings)
         val modeHighScore = careerStats.value.highScoreByMode[updatedSettings.gameMode] ?: 0
         pendingTurnQueue = emptyList()
+        _fxEvents.value = null
+        _runSessionId.value = _runSessionId.value + 1L
         _gameState.value = createInitialGameForCurrentSettings(updatedSettings, modeHighScore)
         resetTickClock(updatedSettings.difficulty.baseTickMs)
     }
@@ -322,6 +379,8 @@ class GameViewModel(
         val currentSettings = settings.value
         val modeHighScore = careerStats.value.highScoreByMode[currentSettings.gameMode] ?: 0
         pendingTurnQueue = emptyList()
+        _fxEvents.value = null
+        _runSessionId.value = _runSessionId.value + 1L
         _gameState.value = createInitialGameForCurrentSettings(currentSettings, modeHighScore)
         resetTickClock(currentSettings.difficulty.baseTickMs)
         _currentDestination.value = AppDestination.HOME
@@ -335,17 +394,28 @@ class GameViewModel(
         }
     }
 
+    fun handleArenaEscape() {
+        if (_gameState.value.status == GameStatus.RUNNING) {
+            pauseGame()
+        } else {
+            navigateTo(AppDestination.HOME)
+        }
+    }
+
     fun resumeFromSavedEntity(saved: SavedGameEntity? = savedGame.value) {
         val target = saved ?: return
         gameLoopJob?.cancel()
         val mode = runCatching { GameMode.valueOf(target.modeName) }.getOrDefault(GameMode.CLASSIC)
         val highScore = careerStats.value.highScoreByMode[mode] ?: 0
         val restored = repository.restoreSavedGame(target, highScore) ?: return
+        engine.syncNextEntityId(restored)
 
         val isNonSquare = restored.boardWidth != restored.boardHeight
         // Keep user's Home preset intact; the resumed GameState carries its own locked rules & multiplier
         activeRunGeneration = repository.beginNewSessionGeneration()
         pendingTurnQueue = emptyList()
+        _fxEvents.value = null
+        _runSessionId.value = _runSessionId.value + 1L
         _gameState.value = restored
         resetTickClock(restored.currentTickIntervalMs)
         _currentDestination.value = AppDestination.ARENA
@@ -362,17 +432,8 @@ class GameViewModel(
 
     fun onDirectionInput(direction: Direction) {
         val current = _gameState.value
-        if (current.status == GameStatus.PAUSED) {
-            val resumed = current.copy(status = GameStatus.RUNNING, queuedDirections = emptyList())
-            val (updated, accepted) = engine.enqueueDirection(resumed, direction)
-            pendingTurnQueue = updated.queuedDirections
-            _gameState.value = updated.copy(queuedDirections = emptyList())
-            if (accepted) {
-                feedbackManager.onTurn(settings.value.soundEnabled, settings.value.hapticsEnabled)
-            }
-            startGameLoop()
-            return
-        }
+        // Ignore directional inputs while paused so brushing arrow/WASD keys cannot cause accidental deaths
+        if (current.status == GameStatus.PAUSED) return
 
         val wasReady = current.status == GameStatus.READY
         val (updated, accepted) = engine.enqueueDirection(
@@ -392,19 +453,18 @@ class GameViewModel(
 
     fun onRelativeTurnInput(clockwise: Boolean) {
         val current = _gameState.value
-        val wasPaused = current.status == GameStatus.PAUSED
-        val wasReady = current.status == GameStatus.READY || wasPaused
-        val baseState = if (wasPaused) {
-            current.copy(status = GameStatus.RUNNING, queuedDirections = emptyList())
-        } else {
-            current.copy(queuedDirections = pendingTurnQueue)
-        }
-        val (updated, accepted) = engine.enqueueRelativeTurn(baseState, clockwise)
+        if (current.status == GameStatus.PAUSED) return
+
+        val wasReady = current.status == GameStatus.READY
+        val (updated, accepted) = engine.enqueueRelativeTurn(
+            current.copy(queuedDirections = pendingTurnQueue),
+            clockwise
+        )
         pendingTurnQueue = updated.queuedDirections
         if (accepted) {
             feedbackManager.onTurn(settings.value.soundEnabled, settings.value.hapticsEnabled)
         }
-        // Only emit to Compose when status changes (READY/PAUSED -> RUNNING)
+        // Only emit to Compose when status changes (READY -> RUNNING)
         if (wasReady && updated.status == GameStatus.RUNNING) {
             _gameState.value = updated.copy(queuedDirections = emptyList())
             startGameLoop()
@@ -668,7 +728,8 @@ class GameViewModel(
     }
 
     fun setControlScheme(scheme: ControlScheme) {
-        repository.updateSettings { it.copy(controlScheme = scheme) }
+        val updated = repository.updateSettings { it.copy(controlScheme = scheme) }
+        refreshReadyArenaIfIdle(updated)
     }
 
     fun setAppThemeMode(mode: AppThemeMode) {

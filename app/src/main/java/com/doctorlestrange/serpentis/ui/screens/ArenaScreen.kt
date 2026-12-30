@@ -90,8 +90,10 @@ import kotlin.math.roundToInt
 fun ArenaScreen(
     gameState: GameState,
     settings: GameSettings,
+    previewGridDimensions: Pair<Int, Int>,
     tickClock: TickClock,
     fxEvent: BoardFxEvent?,
+    runSessionId: Long,
     onDirectionInput: (Direction) -> Unit,
     onRelativeTurnInput: (Boolean) -> Unit,
     onStartOrResume: () -> Unit,
@@ -121,15 +123,13 @@ fun ArenaScreen(
     val currentOnStartOrResume by rememberUpdatedState(onStartOrResume)
 
     val isNonSquareRun = gameState.boardWidth != gameState.boardHeight
-    val isCompactPadding = isNonSquareRun
+    // Keep outer Arena padding constant across square and non-square runs so full-area grid
+    // dimensions and multipliers never oscillate based on previous mode/padding state.
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .padding(
-                horizontal = if (isCompactPadding) 4.dp else 10.dp,
-                vertical = if (isCompactPadding) 2.dp else 6.dp
-            ),
+            .padding(horizontal = 6.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         // 1. Minimalist Floating Diegetic Arcade HUD (no bulky grey card, no duplicate combo readout)
@@ -277,6 +277,7 @@ fun ArenaScreen(
                     fullAreaGrid = isNonSquareRun,
                     tickClock = tickClock,
                     fxEvent = fxEvent,
+                    runSessionId = runSessionId,
                     modifier = Modifier.fillMaxSize()
                 )
 
@@ -302,8 +303,8 @@ fun ArenaScreen(
                     enter = fadeIn(),
                     exit = fadeOut()
                 ) {
-                    val settingsChangedSinceStart = remember(gameState, settings) {
-                        !gameState.matchesSettings(settings)
+                    val settingsChangedSinceStart = remember(gameState, settings, previewGridDimensions) {
+                        !gameState.matchesSettings(settings, previewGridDimensions)
                     }
                     PausedOverlayCard(
                         gameState = gameState,
@@ -344,10 +345,7 @@ fun ArenaScreen(
                     onDirection = onDirectionInput,
                     onRelativeTurn = onRelativeTurnInput,
                     onTogglePause = onTogglePause,
-                    modifier = Modifier.padding(
-                        top = if (isCompactPadding) 2.dp else 6.dp,
-                        bottom = if (isCompactPadding) 2.dp else 6.dp
-                    )
+                    modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
                 )
             }
         }
@@ -493,7 +491,7 @@ private fun ArenaHudHeader(
 
                 ArcadeIconButton(
                     icon = if (isRunning) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = stringResource(R.string.pause_game),
+                    contentDescription = if (isRunning) stringResource(R.string.pause_game) else stringResource(R.string.resume_game),
                     onClick = onTogglePause,
                     size = 40.dp,
                     modifier = Modifier.testTag("hud_pause_button")
